@@ -122,7 +122,7 @@ impl Store {
 
     /// `global`'s key; the overlay's own always has one.
     pub fn global(&self, global: Global) -> Option<Key> {
-        let key = self.saved.global.key(global.name(), global.default_key());
+        let key = self.saved.global.key(global);
         key.or_else(|| global.required().then(|| global.default_key()))
     }
 
@@ -225,7 +225,7 @@ impl Store {
             (_, Choice::Default) => Kept::Base,
             (Target::Global(global), Choice::Unbound) if global.required() => return false,
             (_, Choice::Unbound) => Kept::Unbound,
-            (Target::Global(_), Choice::Bound(chord)) => match Key::from_vks(chord.vks()) {
+            (Target::Global(global), Choice::Bound(chord)) => match global.key(chord.vks()) {
                 Some(key) => Kept::bound(key.vks()),
                 None => return false,
             },

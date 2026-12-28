@@ -25,8 +25,6 @@ const SOURCE: &str = "own";
 pub const ACROSS: f64 = 40_000.;
 /// A tile's pixel is some 15 cm there, about as on the catalogs' maps.
 const DEEPEST: u8 = 10;
-/// Games in metres have the near plane at a few hundredths to a third; those in centimetres, as Unreal's, at 1 to 10.
-const CENTIMETRES: f32 = 0.5;
 const BACKGROUND: u32 = 0x0E1215;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -60,7 +58,7 @@ impl Ground {
         let [x, y] = [[1, 2], [0, 2], [0, 1]][up];
         // The plane's y grows down: right of a way is a turn from x to y there. Else the world would be mirrored.
         let turn = camera.forward[x] * camera.right[y] - camera.forward[y] * camera.right[x];
-        let metre = if camera.near > CENTIMETRES { 100. } else { 1. };
+        let metre = f64::from(camera.metre());
         let scale = [1. / (ACROSS * metre), (1. / (ACROSS * metre)).copysign(turn.into())];
         Self { axes: [x, y, up], origin: [0.5 - at[x] * scale[0], 0.5 - at[y] * scale[1]], scale }
     }

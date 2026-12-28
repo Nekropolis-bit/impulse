@@ -190,8 +190,8 @@ impl Nearby {
             let listing = board.listing(map);
             let (told, unfound) = (&self.told, listing.unfound());
             let fresh = |place: &Place| !told.iter().any(|told| told.spot.map == *id && told.spot.pin.is(map, place));
-            let pins = map.pins.iter().enumerate().map(|(index, pin)| (pin.at, Place::Map(index)));
-            let mine = saved.pins().map(|pin| (plane(pin.at), Place::Mine(pin.id.clone())));
+            let pins = map.pins.iter().enumerate().map(|(index, pin)| (frame.lies(pin.at, pin.position), Place::Map(index)));
+            let mine = saved.pins().map(|pin| (frame.lies(plane(pin.at), pin.position), Place::Mine(pin.id.clone())));
             let near = nearest(here, reach, pins.chain(mine), |place| fresh(place) && unfound(place));
             near.and_then(|place| toast_of(board, map, id, place))
         };
@@ -224,6 +224,7 @@ fn toast_of(board: &Board, map: &Map, id: &Ref, place: Place) -> Option<Toast> {
     let layers = &board.layers;
     let about = |text: &str| Some(plain(text)).filter(|text| !text.trim().is_empty()).map(SharedString::from);
     let spot = Spot { map: id.clone(), pin: place.pinned(map) };
+    let lies = |at, position| map.frame.as_ref().map_or(at, |frame| frame.lies(at, position));
     Some(match place {
         Place::Map(index) => {
             let pin = &map.pins[index];
@@ -234,7 +235,7 @@ fn toast_of(board: &Board, map: &Map, id: &Ref, place: Place) -> Option<Toast> {
                 picture: pin.image.as_ref().map(|image| Picture::Url(image.preview.clone().into())),
                 description: about(&pin.description),
             };
-            Toast { face, spot, at: pin.at }
+            Toast { face, spot, at: lies(pin.at, pin.position) }
         }
         Place::Mine(id) => {
             let pin = board.saved.pin(&id)?;
@@ -245,7 +246,7 @@ fn toast_of(board: &Board, map: &Map, id: &Ref, place: Place) -> Option<Toast> {
                 picture: pin.media.iter().find(|name| !media::is_clip(name)).map(|name| Picture::Kept(name.as_str().into())),
                 description: about(&pin.description),
             };
-            Toast { face, spot, at: plane(pin.at) }
+            Toast { face, spot, at: lies(plane(pin.at), pin.position) }
         }
     })
 }

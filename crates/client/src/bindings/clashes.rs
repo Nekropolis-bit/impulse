@@ -24,7 +24,7 @@ impl Store {
     /// also clash with one another.
     pub fn clashes<'a>(&self, sheets: impl IntoIterator<Item = Bound<'a>>) -> Clashes {
         let globals: Vec<_> =
-            Global::ALL.into_iter().filter_map(|global| Some((Target::Global(global), Trigger::Key(self.global(global)?)))).collect();
+            Global::ALL.into_iter().filter_map(|global| Some((Target::Global(global), Trigger::of(self.global(global)?)))).collect();
         let mut clashes = Clashes::default();
         relate(&mut clashes, &globals, &globals, true);
         let mut armed = Vec::new();

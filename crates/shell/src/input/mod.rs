@@ -213,7 +213,7 @@ impl Input {
     }
 
     fn mouse(&self) -> bool {
-        self.capture.is_some() || self.bindings().any(|bound| matches!(bound.trigger, Trigger::Chord(chord) if chord.uses_mouse()))
+        self.capture.is_some() || self.bindings().any(|bound| bound.trigger.uses_mouse())
     }
 
     /// Every owner's bindings and the capture, for the hook thread.

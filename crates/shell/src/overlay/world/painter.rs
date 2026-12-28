@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use client::camera::Fit;
 use gpui_kit::App;
-use model::{Map, WorldMark};
+use model::{Map, Sprite, WorldAim, WorldDistance, WorldMark};
 
 use super::{
     atlas::{Atlas, Key, Part},
@@ -19,12 +19,20 @@ use crate::{
 const FULL_HD: f32 = 1080.;
 /// Between a marker and its label.
 const APART: f32 = 3.;
+/// Between PIN THERE's ring and its number.
+const BESIDE: f32 = 8.;
 
 pub(super) struct Painter {
     pub scale: f32,
     map: Rc<Map>,
     pub images: Images,
     pub atlas: Atlas,
+    /// Of PIN THERE's ring: its edge's, its line's and the middle one.
+    dots: Option<[Sprite; 3]>,
+    /// Of its number: the plate's two ends, then the digits.
+    number: Option<([Sprite; 2], [Sprite; 10])>,
+    // Its pins were drawn once.
+    begun: bool,
 }
 
 fn scale_of((_, height): (u32, u32)) -> f32 {
@@ -32,9 +40,18 @@ fn scale_of((_, height): (u32, u32)) -> f32 {
 }
 
 impl Painter {
-    pub fn new(size: (u32, u32), map: &Rc<Map>) -> Self {
+    pub fn new(size: (u32, u32), map: &Rc<Map>, cx: &App) -> Self {
         let scale = scale_of(size);
-        Self { scale, map: map.clone(), images: Images::default(), atlas: Atlas::new(scale) }
+        let mut atlas = Atlas::new(scale);
+        // Before the pins, which may take all the room.
+        let mut dot = |which| {
+            let image = label::dot(which, scale, cx)?;
+            let Part { corner, size } = atlas.put(&image)?;
+            Some(Sprite { corner, size, anchor: size.map(|side| side as i16 / 2) })
+        };
+        let dots = (|| Some([dot(0)?, dot(1)?, dot(2)?]))();
+        let number = number(&mut atlas, scale, cx);
+        Self { scale, map: map.clone(), images: Images::default(), atlas, dots, number, begun: false }
     }
 
     /// What it made is for this frame of the game and this copy of the map, and there is room for more.
@@ -44,19 +61,27 @@ impl Painter {
 
     /// `pins` are nearest first, the marks back to front. No `fit`: their places are the camera's already.
     pub fn marks(&mut self, pins: &[Standing], fit: Option<&Fit>, cx: &App) -> Vec<WorldMark> {
-        let empty = self.atlas.is_empty();
+        let begun = std::mem::replace(&mut self.begun, true);
         // The nearest take their room first.
         let mut marks: Vec<_> = pins.iter().map(|pin| self.pin(pin, fit, cx)).collect();
         // These had all the room there is: a new atlas has no more, and the pins would blink.
-        self.atlas.full &= !empty;
+        self.atlas.full &= begun;
         marks.reverse();
         marks.concat()
     }
 
+    /// Where a pin would go no farther than `reach`, and the mouse button that puts it. `counted`: `WorldDistance`'s place and scale.
+    pub fn aim(&self, at: [u32; 2], counted: Option<[[f32; 3]; 2]>, reach: f32, button: u8) -> Option<WorldAim> {
+        let distance = self.number.zip(counted).map(|((ends, digits), [from, scale])| WorldDistance { ends, digits, from, scale });
+        self.dots.map(|[edge, line, middle]| WorldAim { at, edge, line, middle, distance, reach, button })
+    }
+
     fn pin(&mut self, pin: &Standing, fit: Option<&Fit>, cx: &App) -> Vec<WorldMark> {
         let at = fit.map_or(pin.at.map(|at| at as f32), |fit| fit.to_camera(pin.at));
-        let mark =
-            |Part { corner, size }: Part, anchor: [f32; 2]| WorldMark { at, corner, size, anchor: anchor.map(|at| at.round() as i16) };
+        let mark = |Part { corner, size }: Part, anchor: [f32; 2]| {
+            let anchor = anchor.map(|at| at.round() as i16);
+            WorldMark { at, sprite: Sprite { corner, size, anchor } }
+        };
         let (left, top) = (pin.tip.0 as f32, pin.tip.1 as f32);
         let marker = self.atlas.part(Key::Marker(pin.marker.id), || Some(pin.marker.clone()));
         let label = self.label(pin, cx);
@@ -75,10 +100,35 @@ impl Painter {
         let (scale, atlas) = (self.scale, &mut self.atlas);
         let mut parts = vec![atlas.part(Key::Name(pin.name.clone()), || label::name(&pin.name, scale, cx))];
         for digit in digits(cx, &pin.distance.round().to_string()).chars() {
-            parts.push(atlas.part(Key::Digit(digit), || label::digit(digit, scale, cx)));
+            parts.push(digit_part(atlas, digit, scale, cx));
         }
-        parts.push(atlas.part(Key::End, || label::end(scale, cx)));
-        let inner = |Part { corner: [x, y], size: [width, height] }| Part { corner: [x + UNDER, y], size: [width - 2 * UNDER, height] };
+        parts.push(end_part(atlas, scale, cx));
         parts.into_iter().flatten().map(inner).collect()
     }
+}
+
+/// Of a label's piece what shows between its neighbours.
+fn inner(Part { corner: [x, y], size: [width, height] }: Part) -> Part {
+    Part { corner: [x + UNDER, y], size: [width - 2 * UNDER, height] }
+}
+
+fn digit_part(atlas: &mut Atlas, digit: char, scale: f32, cx: &App) -> Option<Part> {
+    atlas.part(Key::Digit(digit), || label::digit(digit, scale, cx))
+}
+
+fn end_part(atlas: &mut Atlas, scale: f32, cx: &App) -> Option<Part> {
+    atlas.part(Key::End, || label::edge(false, scale, cx))
+}
+
+fn number(atlas: &mut Atlas, scale: f32, cx: &App) -> Option<([Sprite; 2], [Sprite; 10])> {
+    let anchor = [-(BESIDE * scale) as i16, label::height(scale) as i16 / 2];
+    let sprite = |part| {
+        let Part { corner, size } = inner(part);
+        Sprite { corner, size, anchor }
+    };
+    let start = label::edge(true, scale, cx).and_then(|image| atlas.put(&image))?;
+    let end = end_part(atlas, scale, cx)?;
+    let digit = |digit| digit_part(atlas, digit, scale, cx).map(sprite);
+    let digits: Vec<_> = digits(cx, "0123456789").chars().map(digit).collect::<Option<_>>()?;
+    Some(([start, end].map(sprite), digits.try_into().ok()?))
 }

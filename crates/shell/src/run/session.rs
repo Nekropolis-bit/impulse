@@ -19,6 +19,7 @@ pub(super) struct Playing {
     pub session: GameSession,
     pub clock: Entity<Clock>,
     pub eye: Entity<Tracker>,
+    pub fitted: Option<Entity<Tracker>>,
     /// The trainer the map follows.
     pub map: Option<RunId>,
     /// `None`: it ends with its last trainer.
@@ -96,7 +97,15 @@ impl Runs {
     pub(super) fn enter(&mut self, id: GameId, session: GameSession, map: Option<RunId>, alone: Option<Alone>, cx: &mut Context<Self>) {
         self.trainers.update(cx, |trainers, cx| trainers.game_opened(&id, cx));
         let (clock, eye) = (cx.new(|_| Clock::new(session.since)), cx.new(|_| Tracker::eye()));
-        self.playing = Some(Playing { id, session, clock, eye, map, alone });
+        self.playing = Some(Playing { id, session, clock, eye, fitted: None, map, alone });
+    }
+
+    /// Whether the camera tells the player's place in the trainer's coordinates (`Run::fitted`).
+    pub fn set_fitted(&mut self, on: bool, cx: &mut Context<Self>) {
+        let Some(game) = &mut self.playing else { return };
+        game.fitted = on.then(|| cx.new(|_| Tracker::eye()));
+        cx.emit(RunEvent::Located);
+        cx.notify();
     }
 
     fn trainer_session(&self, id: RunId, sheet: SheetId, live: Live, cx: &mut Context<Self>) -> TrainerSession {

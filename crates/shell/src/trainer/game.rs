@@ -1,5 +1,5 @@
 //! What the user keeps about a game itself (`GameProfile`): the star, whether it is hidden, the map's teleport height,
-//! its overlay mode and hotkeys switch.
+//! where PIN THERE aims, its overlay mode and hotkeys switch.
 
 use client::{
     library::GameId,
@@ -32,6 +32,18 @@ impl Trainers {
         let lift = if lift.is_finite() { lift } else { 0. };
         self.profiles.edit_game(game, |profile| profile.teleport_lift = (lift != 0.).then_some(lift));
         lift
+    }
+
+    /// How far above the middle PIN THERE aims in the game.
+    pub fn set_aim(&mut self, game: &GameId, aim: u8, cx: &mut Context<Self>) {
+        self.profiles.edit_game(game, |profile| profile.aim = (aim != 0).then_some(aim));
+        cx.notify();
+    }
+
+    /// How far the game's camera hangs behind the player.
+    pub fn set_behind(&mut self, game: &GameId, behind: u8, cx: &mut Context<Self>) {
+        self.profiles.edit_game(game, |profile| profile.behind = (behind != 0).then_some(behind));
+        cx.notify();
     }
 
     /// The map the user picked among the game's: they open on it from now on.

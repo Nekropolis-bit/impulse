@@ -65,6 +65,8 @@ pub enum RunEvent {
         on: Option<usize>,
     },
     Seen,
+    /// `Run::fitted` came or went.
+    Located,
     Refusals {
         run: RunId,
         rejected: bool,
@@ -82,6 +84,8 @@ impl RunEvent {
 pub struct Run {
     /// Where the game's camera is, on maps in its coordinates; the overlay in the game looks for it while this is `wanted`.
     pub eye: Entity<Tracker>,
+    /// The same camera in the trainer's coordinates, while no trainer tells the place but one has shown how they lie.
+    pub fitted: Option<Entity<Tracker>>,
     /// The one the map follows, independent of the visible trainer.
     pub trainer: Option<Attached>,
 }
@@ -102,7 +106,7 @@ impl PartialEq for Attached {
 
 impl PartialEq for Run {
     fn eq(&self, other: &Self) -> bool {
-        (&self.eye, &self.trainer) == (&other.eye, &other.trainer)
+        (&self.eye, &self.fitted, &self.trainer) == (&other.eye, &other.fitted, &other.trainer)
     }
 }
 
@@ -111,8 +115,23 @@ impl Run {
     pub fn tracker(&self, map: &Map) -> Option<&Entity<Tracker>> {
         match map.places {
             Places::Camera => Some(&self.eye),
-            Places::Trainer => self.trainer.as_ref()?.tracker.as_ref(),
+            Places::Trainer => self.located(),
         }
+    }
+
+    /// The game's camera, in each of the coordinates it is told in.
+    pub fn eyes(&self) -> impl Iterator<Item = &Entity<Tracker>> {
+        [Some(&self.eye), self.fitted.as_ref()].into_iter().flatten()
+    }
+
+    /// The trainer that tells where the player is.
+    pub fn told(&self) -> Option<&Entity<Tracker>> {
+        self.trainer.as_ref()?.tracker.as_ref()
+    }
+
+    /// Who tells where the player is in the trainer's coordinates.
+    pub fn located(&self) -> Option<&Entity<Tracker>> {
+        self.told().or(self.fitted.as_ref())
     }
 }
 
@@ -273,7 +292,7 @@ impl Runs {
     pub fn live_run(&self) -> Option<(&GameId, Run)> {
         let game = self.playing.as_ref()?;
         let trainer = game.map.and_then(|id| self.trainer(id)).map(|trainer| trainer.attached.clone());
-        Some((&game.id, Run { eye: game.eye.clone(), trainer }))
+        Some((&game.id, Run { eye: game.eye.clone(), fitted: game.fitted.clone(), trainer }))
     }
 
     fn slot(&self, id: RunId) -> Option<&Slot> {

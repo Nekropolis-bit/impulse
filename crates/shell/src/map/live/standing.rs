@@ -49,8 +49,16 @@ impl LiveMap {
         let (listing, marks, routed) = (board.listing(map), board.marks(map), board.routed().map(|to| to.place));
         let (here, level) = (player.position, player.height && settings.heightless);
         let stands = |position: Option<[f64; 3]>| position.is_some() || level;
-        let pins = map.pins.iter().enumerate().filter(|(_, pin)| stands(pin.position)).map(|(index, pin)| (pin.at, Place::Map(index)));
-        let mine = marks.order(None).filter(|pin| stands(pin.position)).map(|pin| (plane(pin.at), Place::Mine(pin.id.clone())));
+        let pins = map
+            .pins
+            .iter()
+            .enumerate()
+            .filter(|(_, pin)| stands(pin.position))
+            .map(|(index, pin)| (frame.lies(pin.at, pin.position), Place::Map(index)));
+        let mine = marks
+            .order(None)
+            .filter(|pin| stands(pin.position))
+            .map(|pin| (frame.lies(plane(pin.at), pin.position), Place::Mine(pin.id.clone())));
         // `order` gives only those that show.
         let shows = |place: &Place| Some(place) != routed.as_ref() && !matches!(place, Place::Map(index) if !listing.shows(*index));
         let around = closest(frame.to_map(here), settings.reach(frame), settings.most.into(), pins.chain(mine), shows);

@@ -1,14 +1,18 @@
-//! PIN HERE: a user's pin where the player stands in the live game, with a shot of it.
+//! PIN HERE: a user's pin where the player stands in the live game, with a shot of it. PIN THERE: where they look.
 
 use std::{future::Future, time::Duration};
 
 use blocking::unblock;
 use futures::future::{self, Either};
-use gpui_kit::{App, Context, Entity};
+use gpui_kit::{App, Context, Entity, SharedString};
 use model::{Frame, Places, Ref};
 
 use super::{Maps, MapsEvent};
-use crate::{Load, run::Tracker, ui::art};
+use crate::{
+    Load,
+    run::{Fix, Tracker},
+    ui::art,
+};
 
 // The trainer answers well within it; past it no pin is placed.
 const FIX_WITHIN: Duration = Duration::from_secs(3);
@@ -47,10 +51,7 @@ impl Maps {
             let bytes = picture.clone();
             let placed = maps.update(cx, |maps, cx| {
                 // Another run's fix must not land on this map.
-                maps.runs_with(&tracker, cx)
-                    .then(|| maps.board.update(cx, |board, cx| board.pin_player(&map, &frame, fix.position, fix.height, picture, cx)))
-                    .flatten()
-                    .map(|_| maps.offers.iter().find(|offer| offer.id == map).map(|offer| offer.name.clone()).unwrap_or_default())
+                maps.runs_with(&tracker, cx).then(|| maps.put(&map, &frame, fix, picture, cx)).flatten()
             });
             let Ok(Some(name)) = placed else { return };
             let shot = match bytes {
@@ -62,12 +63,33 @@ impl Maps {
             maps.update(cx, |maps, cx| {
                 // Its note is the run's: one ended meanwhile has its notes gone.
                 if maps.runs_with(&tracker, cx) {
-                    cx.emit(MapsEvent::Pinned { map: name.into(), shot });
+                    cx.emit(MapsEvent::Pinned { map: name, shot });
                 }
             })
             .ok();
         })
         .detach();
+    }
+
+    /// A pin at a place in the game's world, told as that map's `Places` are; whether one was put.
+    pub fn pin_at(&mut self, place: impl FnOnce(Places) -> Option<[f64; 3]>, cx: &mut Context<Self>) -> bool {
+        let target = self.pin_target(cx).and_then(|(_, map, frame)| {
+            let places = self.board.read(cx).map.ready()?.places;
+            Some((map, frame, place(places)?))
+        });
+        let Some((map, frame, at)) = target else {
+            log::warn!("PIN THERE: no map of the live game has the place");
+            return false;
+        };
+        let Some(map) = self.put(&map, &frame, Fix { position: at, height: true, bearing: None }, None, cx) else { return false };
+        cx.emit(MapsEvent::Pinned { map, shot: None });
+        true
+    }
+
+    /// With the name of its map.
+    fn put(&mut self, map: &Ref, frame: &Frame, at: Fix, picture: Option<Vec<u8>>, cx: &mut Context<Self>) -> Option<SharedString> {
+        self.board.update(cx, |board, cx| board.pin_player(map, frame, at.position, at.height, picture, cx))?;
+        Some(self.offers.iter().find(|offer| offer.id == *map).map(|offer| offer.name.clone()).unwrap_or_default().into())
     }
 
     /// With the trainer's maps the key stays silent, as in a menu.

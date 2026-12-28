@@ -1,4 +1,4 @@
-use model::{Args, Kind, Shown};
+use model::{Args, Kind, Shown, Trigger};
 
 use super::*;
 use crate::storage::temp_paths;
@@ -108,6 +108,24 @@ fn the_overlays_own_key_is_never_without_one() {
     store.reset(&Scope::Global);
     assert_eq!(store.global(Global::Minimap), Some(Global::Minimap.default_key()));
     assert!(!store.chose(&Scope::Global));
+}
+
+#[test]
+fn the_key_that_puts_a_pin_may_be_a_lone_one_and_fires_as_the_player_runs() {
+    let paths = temp_paths();
+    let mut store = Store::load(&paths);
+    let put = Target::Global(Global::PinPut);
+    let fires = |store: &Store| store.global(Global::PinPut).map(Trigger::of);
+    assert_eq!(fires(&store), Some(Trigger::Chord(chord(&[2]))));
+    for lone in [4, 70] {
+        assert!(store.choose(&put, Choice::Bound(chord(&[lone]))));
+        assert_eq!(fires(&Store::load(&paths)), Some(Trigger::Chord(chord(&[lone]))));
+    }
+    // With the right Ctrl: the left one fires it too.
+    assert!(store.choose(&put, Choice::Bound(chord(&[0xA3, 2]))));
+    assert!(matches!(fires(&store), Some(Trigger::Key(key)) if key.pressed(2, |vk| vk == 0xA2) && key.pressed(2, |vk| vk == 0xA3)));
+    assert!(!store.choose(&put, Choice::Unbound));
+    assert!(!store.choose(&Target::Global(Global::PinThere), Choice::Bound(chord(&[4]))));
 }
 
 #[test]

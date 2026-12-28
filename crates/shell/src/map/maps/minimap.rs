@@ -34,12 +34,11 @@ impl Maps {
         }
     }
 
-    /// The game's own maps need a trainer that places the player, the user's nothing.
+    /// The game's own maps need the player's place in the trainer's coordinates, the user's nothing.
     pub(super) fn follow_minimap(&mut self, cx: &mut Context<Self>) {
         let live = self.runs.read(cx).live_run().filter(|_| self.docked || self.standing);
         let run = live.and_then(|(game, run)| {
-            let located = run.trainer.as_ref().is_some_and(|trainer| trainer.tracker.is_some());
-            let mut offers = if located { self.library.read(cx).game(game)?.maps().to_vec() } else { Vec::new() };
+            let mut offers = if run.located().is_some() { self.library.read(cx).game(game)?.maps().to_vec() } else { Vec::new() };
             offers.extend(self.own.of(game));
             put_first(&mut offers, self.trainers.read(cx).game_profile(game).map().as_ref());
             (!offers.is_empty()).then_some(LiveRun { offers, run })

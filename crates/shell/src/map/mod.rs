@@ -56,7 +56,7 @@ pub use keys::bind_keys;
 use keys::{CONTEXT, CloseMap, FindPlace, NextMedia, PreviousMedia, ToggleSidebar};
 pub use live::{Face, LiveMap, Nearby, Picture, Standing, Tracking, Walked};
 pub use maps::{Maps, MapsEvent, Went};
-pub use markers::Images;
+pub use markers::{Images, MarkerPalette};
 pub use minimap::Minimap;
 use more::More;
 use packs::CompareBar;

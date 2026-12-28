@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use gpui_kit::{App, DevicePixels, RenderImage, SvgSize, SvgTextFont, size};
 
+use crate::map::MarkerPalette;
+
 const FAMILY: &str = "Segoe UI, sans-serif";
 const HEIGHT: f32 = 22.;
 const FONT: f32 = 13.;
@@ -39,8 +41,9 @@ pub(super) fn digit(digit: char, scale: f32, cx: &App) -> Option<Arc<RenderImage
     piece(wide(&words, scale, cx)?, (false, false), Some(words), scale, cx)
 }
 
-pub(super) fn end(scale: f32, cx: &App) -> Option<Arc<RenderImage>> {
-    piece(PAD * scale, (false, true), None, scale, cx)
+/// Where a plate `starts`, else where it ends.
+pub(super) fn edge(starts: bool, scale: f32, cx: &App) -> Option<Arc<RenderImage>> {
+    piece(PAD * scale, (starts, !starts), None, scale, cx)
 }
 
 fn wide(words: &Words, scale: f32, cx: &App) -> Option<f32> {
@@ -66,7 +69,25 @@ fn piece(width: f32, (starts, ends): (bool, bool), words: Option<Words>, scale: 
         to - from,
         ROUND * scale
     );
+    drawn(&svg, (width, height), cx)
+}
+
+/// Of PIN THERE's ring, seen on snow and in the dark: one of its edge, one of its line and the one in the middle.
+pub(super) fn dot(which: usize, scale: f32, cx: &App) -> Option<Arc<RenderImage>> {
+    let accent = MarkerPalette::of(cx).accent;
+    let (side, circles) = match which {
+        0 => (8, r##"<circle r="3.5" fill="#0b0d12" fill-opacity="0.4"/>"##.to_owned()),
+        1 => (5, format!(r##"<circle r="1.75" fill="#{accent:06x}"/>"##)),
+        _ => (9, r##"<circle r="4" fill="#0b0d12" fill-opacity="0.7"/><circle r="2.5" fill="#fff"/>"##.to_owned()),
+    };
+    let half = f64::from(side) / 2.;
+    let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-{half} -{half} {side} {side}">{circles}</svg>"##);
+    let side = (side as f32 * scale).round() as i32;
+    drawn(&svg, (side, side), cx)
+}
+
+fn drawn(svg: &str, (width, height): (i32, i32), cx: &App) -> Option<Arc<RenderImage>> {
     let renderer = cx.svg_renderer();
-    let parsed = renderer.parse_svg(svg.as_bytes()).map_err(|e| log::debug!("label: {e}")).ok()?;
+    let parsed = renderer.parse_svg(svg.as_bytes()).map_err(|e| log::debug!("a mark's picture: {e}")).ok()?;
     renderer.render_parsed(&parsed, SvgSize::ExactSize(size(DevicePixels(width), DevicePixels(height)))).ok()
 }

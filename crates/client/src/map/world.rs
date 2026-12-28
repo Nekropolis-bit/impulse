@@ -11,6 +11,12 @@ pub const RADII: [u16; 6] = [25, 50, 100, 200, 400, 800];
 /// What the user may pick for `Settings::most`: more hide the game, and the overlay draws 1024 marks, six or so a pin.
 pub const MOST: [u8; 5] = [10, 20, 30, 50, 100];
 
+/// What the user may pick for `GameProfile::aim`, in hundredths of the picture's height.
+pub const AIMS: [u8; 7] = [0, 5, 10, 15, 20, 25, 30];
+
+/// What the user may pick for `GameProfile::behind`, in metres.
+pub const BEHIND: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
 /// One for all games.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

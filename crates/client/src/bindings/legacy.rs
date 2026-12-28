@@ -54,6 +54,8 @@ impl Overlay {
             Global::ZoomOut => &self.zoom_out,
             Global::PinHere => &self.pin_plain,
             Global::PinShot => &self.pin_here,
+            // Younger than these files.
+            Global::PinThere | Global::PinPut => &None,
             Global::MarkNearby => &self.mark_nearby,
             Global::ShowNearby => &self.show_nearby,
             Global::TeleportNearby => &self.teleport_nearby,
@@ -69,7 +71,7 @@ impl Overlay {
     /// The key it gave `global`: a default gave way to a key the user held elsewhere.
     fn key(&self, global: Global) -> Option<Key> {
         let overlay = self.saved_key(Global::Overlay).unwrap_or(Global::Overlay.default_key());
-        if global.required() {
+        if global == Global::Overlay {
             return Some(overlay);
         }
         if self.saved(global).as_ref().is_some_and(Vec::is_empty) {
@@ -162,7 +164,7 @@ mod tests {
         let layer = &saved.trainers[&Ref::parse("s:g").unwrap()];
         assert_eq!(layer.kept("a/0", 0), Some(&Kept::Unbound));
         assert_eq!(layer.chord("a/1", 0, None), Chord::from_vks(&[17, 113]));
-        assert_eq!(saved.global.key("overlay", Global::Overlay.default_key()), Key::from_vks([162, 164, 79]));
+        assert_eq!(saved.global.key(Global::Overlay), Key::from_vks([162, 164, 79]));
         assert_eq!(saved.global.kept("minimap", 0), Some(&Kept::Unbound));
         assert_eq!(saved.global.kept("zoom-in", 0), None, "a default stays the base's");
         assert_eq!(fs::read_to_string(paths.hotkeys()).unwrap(), hotkeys, "never written");

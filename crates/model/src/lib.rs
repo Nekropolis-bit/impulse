@@ -29,7 +29,10 @@ pub use map::{
     AccountMap, AccountPin, Category, Frame, Glyph, Group, Icon, Label, Level, Map, MapOffer, PIN_LINK, Picture, Pin, Places, Point,
     Region, TileSet, Tiles,
 };
-pub use overlay::{Camera, Canvas, CanvasEvent, Cursor, Fence, Layers, OverlayDll, Rect, Scene, Sight, Texture, World, WorldMark};
+pub use overlay::{
+    Camera, Canvas, CanvasEvent, Cursor, Fence, Layers, OverlayDll, Rect, Scene, Sight, Sprite, Surface, Texture, World, WorldAim,
+    WorldDistance, WorldMark,
+};
 pub use plugin::{Approval, Installed, Setting, SettingKind, Value};
 pub use process::{Pick, Process, Rival, Rule, Target, file_in, normalize_folder};
 pub use run::{Attach, Event, Live, Runner, Session};

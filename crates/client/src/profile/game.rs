@@ -97,6 +97,12 @@ pub struct GameProfile {
     /// Game units added to the height of a map's teleports (TELEPORT HEIGHT); `None` is 0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub teleport_lift: Option<f64>,
+    /// How far above the middle of the picture PIN THERE aims, one of `AIMS`: in third person the player stands in the middle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aim: Option<u8>,
+    /// How far the game's camera hangs behind the player, one of `BEHIND`: with no trainer it is what tells the place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub behind: Option<u8>,
     /// The map its maps open on, the one the user picked last, as `source:id`.
     #[serde(skip_serializing_if = "Option::is_none")]
     map: Option<String>,
@@ -164,6 +170,8 @@ impl GameProfile {
         }
         self.hotkeys = self.hotkeys.or(other.hotkeys);
         self.teleport_lift = self.teleport_lift.or(other.teleport_lift);
+        self.aim = self.aim.or(other.aim);
+        self.behind = self.behind.or(other.behind);
         self.map = self.map.take().or(other.map);
         for (trainer, pick) in other.releases {
             self.releases.entry(trainer).or_insert(pick);

@@ -41,7 +41,7 @@ pub struct Course {
 /// The way from `player` to a pin at `at` on the plane, at `position` in the game when it has one; `height`: the
 /// player's is a current fix's.
 pub fn course(frame: &Frame, player: [f64; 3], height: bool, at: Point, position: Option<[f64; 3]>) -> Course {
-    let here = frame.to_map(player);
+    let (here, at) = (frame.to_map(player), frame.lies(at, position));
     let (x, y) = ((at.x - here.x) / frame.scale.0, (at.y - here.y) / frame.scale.1);
     let rise = position.filter(|_| height).map(|position| (frame.height(position) - frame.height(player)) / frame.metre());
     Course { distance: x.hypot(y) / frame.metre(), side: Side::of(here, at), rise }
@@ -78,6 +78,14 @@ mod tests {
             assert!((course.distance - 50.).abs() < 1e-6, "{course:?}");
             assert_eq!(course.rise, Some(12.));
         }
+    }
+
+    #[test]
+    fn a_pin_drawn_off_its_place_is_as_far_as_the_place() {
+        let (frame, drawn) = (frame(), Point { x: 0.9, y: 0.9 });
+        let course = course(&frame, [0.; 3], true, drawn, Some([0., 0., 40.]));
+        assert!((course.distance - 40.).abs() < 1e-6, "{course:?}");
+        assert_eq!(course.side, Side::North);
     }
 
     #[test]

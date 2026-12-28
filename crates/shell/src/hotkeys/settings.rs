@@ -24,7 +24,7 @@ const GROUPS: [(Message, &[Global]); 5] = [
     (key::OVERLAY_DOCK_MINIMAP, &[Global::Minimap, Global::ZoomIn, Global::ZoomOut]),
     (key::OVERLAY_DOCK_NEARBY, &[Global::MarkNearby, Global::ShowNearby, Global::TeleportNearby, Global::TeleportBack]),
     (key::OVERLAY_DOCK_TRACKING, &[Global::TrackNext]),
-    (key::HOTKEYS_GROUP_PINS, &[Global::PinHere, Global::PinShot]),
+    (key::HOTKEYS_GROUP_PINS, &[Global::PinHere, Global::PinShot, Global::PinThere, Global::PinPut]),
 ];
 
 const ENABLED: Setting = Setting::new(key::HOTKEYS_ENABLED, key::HOTKEYS_ENABLED_HINT);

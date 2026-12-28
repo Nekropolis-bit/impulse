@@ -30,8 +30,19 @@ impl Fit {
         self.camera(game).map(|at| at as f32)
     }
 
+    pub fn to_game(&self, camera: [f32; 3]) -> [f64; 3] {
+        let mut game = [0.; 3];
+        (0..3).for_each(|i| game[self.axes[i]] = f64::from(camera[i]) / self.scale[i]);
+        game
+    }
+
     fn camera(&self, game: [f64; 3]) -> [f64; 3] {
         [0, 1, 2].map(|i| game[self.axes[i]] * self.scale[i])
+    }
+
+    /// What a unit along each of the camera's axes counts, by what one along each of the game's does.
+    pub fn counts(&self, game: [f64; 3]) -> [f32; 3] {
+        [0, 1, 2].map(|i| (game[self.axes[i]] / self.scale[i].abs()) as f32)
     }
 
     /// A way in the camera's coordinates as the trainer tells places, as long.
@@ -135,6 +146,25 @@ mod tests {
             let way = [0.6, 0., -0.8];
             let told = fit.way(fit.camera(way).map(|along| (along / fit.scale[0].abs()) as f32));
             assert!((0..3).all(|i| (told[i] - way[i]).abs() < 1e-6), "{fit:?}: {told:?}");
+        }
+    }
+
+    #[test]
+    fn a_way_is_as_long_counted_along_the_cameras_axes() {
+        for fit in Fit::all() {
+            let (way, ground) = ([3., 70., -4.], [1., 0., 1.]);
+            let (camera, counts) = (fit.camera(way), fit.counts(ground));
+            let long = length([0, 1, 2].map(|i| camera[i] * f64::from(counts[i])));
+            assert!((long - 5.).abs() < 1e-4, "{fit:?}: {long}");
+        }
+    }
+
+    #[test]
+    fn a_place_goes_there_and_back() {
+        for fit in Fit::all() {
+            let place = [812.5, -40.25, 3096.];
+            let back = fit.to_game(fit.to_camera(place));
+            assert!((0..3).all(|i| (back[i] - place[i]).abs() < 1e-3), "{fit:?}: {back:?}");
         }
     }
 

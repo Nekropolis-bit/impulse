@@ -239,7 +239,7 @@ impl Listing<'_> {
         }
         let group = group.and_then(|link| self.layers.at(link));
         let marks = self.marks();
-        let away = |at| route::course(frame, player, false, at, None).distance;
+        let away = |at, position| route::course(frame, player, false, at, position).distance;
         let pins = self.map.pins.iter().enumerate().filter(|(index, pin)| {
             !self.saved.found(&pin.id)
                 && match group {
@@ -247,7 +247,7 @@ impl Listing<'_> {
                     None => self.shows(*index),
                 }
         });
-        let pins = pins.map(|(index, pin)| (away(pin.at), Place::Map(index)));
+        let pins = pins.map(|(index, pin)| (away(pin.at, pin.position), Place::Map(index)));
         let mine = self.saved.pins().filter(|pin| {
             !self.saved.found_mine(pin)
                 && match group {
@@ -255,7 +255,7 @@ impl Listing<'_> {
                     None => marks.shows(pin),
                 }
         });
-        let mine = mine.map(|pin| (away(plane(pin.at)), Place::Mine(pin.id.clone())));
+        let mine = mine.map(|pin| (away(plane(pin.at), pin.position), Place::Mine(pin.id.clone())));
         route::next(pins.chain(mine).collect(), current)
     }
 

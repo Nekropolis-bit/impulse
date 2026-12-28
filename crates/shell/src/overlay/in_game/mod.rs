@@ -273,6 +273,7 @@ impl InGame {
         // Whoever has marks in it shows them again.
         if let Some(scene) = &self.scene {
             scene.show(Vec::new());
+            scene.aim(None);
         }
         Some(Veiled(veil.clone()))
     }

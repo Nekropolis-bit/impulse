@@ -20,7 +20,7 @@ mod unavailable;
 mod warning;
 mod world;
 
-use std::{iter, sync::Arc};
+use std::sync::Arc;
 
 use blocking::unblock;
 use client::bindings::Global;
@@ -71,6 +71,8 @@ pub(super) struct Layer {
     playing: Playing,
     /// `Hotkeys`' app keys, read again as they change.
     keys: Vec<(Global, Key)>,
+    // PIN THERE is on: its other key puts the pin.
+    aiming: bool,
     asks: mpsc::UnboundedSender<Ask>,
     hwnd: Option<HWND>,
     watch: Option<Watch>,
@@ -135,6 +137,7 @@ impl Layer {
             mode: Mode::Window { armed: None },
             playing: Playing::Idle,
             keys,
+            aiming: false,
             asks,
             hwnd,
             watch: None,
@@ -278,16 +281,22 @@ impl Layer {
         if self.in_game.read(cx).off() {
             return self.input.update(cx, |input, cx| input.bind_overlay(Vec::new(), cx));
         }
-        let extras = self.keys.iter().filter(|(global, _)| !global.required()).map(|&(global, key)| (key, Ask::Extra(global)));
-        let bound = iter::once((self.hotkey(), Ask::Toggle)).chain(extras).map(|(key, ask)| {
+        let bound = self.keys.iter().filter(|(global, _)| self.aiming || !global.passing()).map(|&(global, key)| {
+            let ask = if global == Global::Overlay { Ask::Toggle } else { Ask::Extra(global) };
             let asks = self.asks.clone();
             let press: Action = Arc::new(move || {
                 let _ = asks.unbounded_send(ask);
             });
-            Bound { trigger: Trigger::Key(key), scope: Scope::Hud, hide: false, action: press, release: None }
+            Bound { trigger: Trigger::of(key), scope: Scope::Hud, hide: false, action: press, release: None }
         });
         let bound = bound.collect();
         self.input.update(cx, |input, cx| input.bind_overlay(bound, cx));
+    }
+
+    /// Binds PIN THERE's other key, a mouse button by default, only while it is waited for: the game loses it meanwhile.
+    pub fn set_aiming(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.aiming = on;
+        self.bind_keys(cx);
     }
 
     fn set(&mut self, mode: Mode, cx: &mut Context<Self>) {

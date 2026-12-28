@@ -4,7 +4,7 @@
 use client::bindings::{Global, Target};
 use gpui_kit::{App, AppContext as _, Context, Entity, IntoElement, Render, SharedString, Window, component::h_flex, prelude::*, px};
 use i18n::Key as Message;
-use model::{Chord, Key};
+use model::Key;
 use tweak_ui::{
     tokens,
     widgets::{Press, WithTip, keycap_button, tip},
@@ -83,6 +83,8 @@ pub fn caption(global: Global) -> Message {
         Global::ZoomOut => key::OVERLAY_ZOOM_OUT_HOTKEY,
         Global::PinHere => key::MAP_PIN_HERE,
         Global::PinShot => key::MAP_PIN_SHOT,
+        Global::PinThere => key::MAP_PIN_THERE,
+        Global::PinPut => key::MAP_PIN_PUT,
         Global::MarkNearby => key::OVERLAY_MARK_NEARBY_HOTKEY,
         Global::ShowNearby => key::OVERLAY_SHOW_NEARBY_HOTKEY,
         Global::TeleportNearby => key::OVERLAY_TELEPORT_NEARBY_HOTKEY,
@@ -100,6 +102,8 @@ pub fn hint(global: Global) -> Message {
         Global::ZoomOut => key::OVERLAY_ZOOM_OUT_HOTKEY_HINT,
         Global::PinHere => key::HOTKEYS_PIN_HERE_HINT,
         Global::PinShot => key::HOTKEYS_PIN_SHOT_HINT,
+        Global::PinThere => key::HOTKEYS_PIN_THERE_HINT,
+        Global::PinPut => key::HOTKEYS_PIN_PUT_HINT,
         Global::MarkNearby => key::OVERLAY_MARK_NEARBY_HOTKEY_HINT,
         Global::ShowNearby => key::OVERLAY_SHOW_NEARBY_HOTKEY_HINT,
         Global::TeleportNearby => key::OVERLAY_TELEPORT_NEARBY_HOTKEY_HINT,
@@ -115,6 +119,5 @@ pub fn setting(global: Global) -> Setting {
 
 /// A key as a cap prints it; a dash for none.
 pub fn key_text(key: Option<Key>) -> SharedString {
-    let vks: Vec<u16> = key.map(|key| key.vks().map(u16::from).collect()).unwrap_or_default();
-    Chord::from_vks(&vks).map_or_else(|| "-".into(), |chord| chord.to_string().into())
+    key.and_then(Key::chord).map_or_else(|| "-".into(), |chord| chord.to_string().into())
 }

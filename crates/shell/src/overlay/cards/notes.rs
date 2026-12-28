@@ -36,6 +36,10 @@ const MOD_SHOWS: Duration = Duration::from_secs(2);
 // Until the camera is found, or asked for again.
 const TURN_SHOWS: Duration = Duration::from_secs(20);
 
+/// PIN THERE's note, as long as it is on.
+const AIM: &str = "aim";
+const AIM_SHOWS: Duration = Duration::from_hours(1);
+
 #[derive(Clone, Copy)]
 pub(in crate::overlay) enum Kind {
     Ready,
@@ -164,9 +168,29 @@ impl Notes {
 
     /// Only the button behind the MAP dock's cog looks for it again.
     pub fn world_unfound(&mut self, cx: &mut Context<Self>) {
-        let toast = edge_toast(t(cx, key::OVERLAY_WORLD_UNFOUND)).detail(t(cx, key::OVERLAY_WORLD_UNFOUND_HELP)).icon(Icon::Pin.path());
-        let toast = toast.trail(Trail::Key(key_text(Some(self.layer.read(cx).hotkey()))));
+        let hotkey = key_text(Some(self.layer.read(cx).hotkey()));
+        let help = tf(cx, key::OVERLAY_WORLD_UNFOUND_HELP, &[("key", Arg::Str(&hotkey))]);
+        let toast = edge_toast(t(cx, key::OVERLAY_WORLD_UNFOUND)).detail(help).icon(Icon::Pin.path());
         self.show(Kind::World, Kind::World.id(), toast, TURN_SHOWS, cx);
+    }
+
+    /// PIN THERE put nothing: the sky, or `why` it never will.
+    pub fn world_nowhere(&mut self, why: Option<Key>, cx: &mut Context<Self>) {
+        let toast = edge_toast(t(cx, key::OVERLAY_WORLD_NOWHERE)).icon(Icon::Pin.path());
+        let toast = if let Some(why) = why { toast.detail(t(cx, why)) } else { toast };
+        self.push(Kind::World, toast, cx);
+    }
+
+    /// PIN THERE is on: the key that puts the pin is not the game's now.
+    pub fn aiming(&mut self, cx: &mut Context<Self>) {
+        let [puts, leaves] = [Global::PinPut, Global::PinThere].map(|global| key_text(self.layer.read(cx).key(global)));
+        let detail = tf(cx, key::OVERLAY_WORLD_AIMING, &[("key", Arg::Str(&leaves))]);
+        let toast = edge_toast(t(cx, key::MAP_PIN_THERE)).detail(detail).icon(Icon::Pin.path());
+        self.show(Kind::World, AIM, toast.trail(Trail::Key(puts)), AIM_SHOWS, cx);
+    }
+
+    pub fn aimed(&mut self, cx: &mut Context<Self>) {
+        self.rail.update(cx, |rail, cx| rail.dismiss(AIM, cx));
     }
 
     fn heard(&mut self, event: &MapsEvent, cx: &mut Context<Self>) {

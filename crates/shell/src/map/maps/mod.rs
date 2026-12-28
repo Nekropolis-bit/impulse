@@ -182,7 +182,7 @@ impl Maps {
     }
 
     fn run_event(&mut self, _: Entity<Runs>, event: &RunEvent, cx: &mut Context<Self>) {
-        if event.changes_state() {
+        if event.changes_state() || matches!(event, RunEvent::Located) {
             self.follow(cx);
         }
     }

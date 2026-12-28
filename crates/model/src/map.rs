@@ -231,6 +231,11 @@ impl Frame {
         Point { x: self.origin.x + position[self.axes[0]] * self.scale.0, y: self.origin.y + position[self.axes[1]] * self.scale.1 }
     }
 
+    /// Where a pin at `at` of the picture is to the player: a catalog may draw one tens of metres off its `position`.
+    pub fn lies(&self, at: Point, position: Option<[f64; 3]>) -> Point {
+        position.map_or(at, |position| self.to_map(position))
+    }
+
     /// `height` is the game's up coordinate, which the plane does not hold.
     pub fn to_game(&self, at: Point, height: f64) -> [f64; 3] {
         let mut position = [0.; 3];
@@ -247,6 +252,11 @@ impl Frame {
     /// Game units in a metre: engines count in metres or in centimetres, told apart by how many cross the plane.
     pub fn metre(&self) -> f64 {
         if self.scale.0.abs() * CENTIMETRES < 1. { 100. } else { 1. }
+    }
+
+    /// What a game unit along each axis adds to a way along the ground, in metres.
+    pub fn ground(&self) -> [f64; 3] {
+        std::array::from_fn(|axis| if axis == self.axes[2] { 0. } else { 1. / self.metre() })
     }
 
     /// So many metres on the plane.
@@ -350,6 +360,7 @@ mod tests {
             let frame = across(units);
             assert_eq!(frame.metre(), metre);
             assert!((frame.span(200.) * units - 200. * metre).abs() < 1e-6);
+            assert_eq!(frame.ground(), [1. / metre, 1. / metre, 0.]);
         }
     }
 }

@@ -55,8 +55,8 @@ impl Board {
 
     /// A run's own, the minimap's board knowing no other.
     pub(super) fn abilities(&self) -> Abilities {
-        let live = self.run.as_ref().and_then(|run| run.trainer.as_ref());
-        live.map_or(self.abilities, |trainer| Abilities { location: trainer.tracker.is_some(), teleport: trainer.teleport })
+        let Some(run) = &self.run else { return self.abilities };
+        Abilities { location: run.located().is_some(), teleport: run.trainer.as_ref().is_some_and(|trainer| trainer.teleport) }
     }
 
     /// Whether the open game runs: what tracking or a teleport needs works only then.
@@ -79,10 +79,11 @@ impl Board {
         self.running() && self.teleports(map)
     }
 
-    /// Where the player is or was last, its height told: what a plane point takes its own from. At 0, one never told, the
-    /// player could land under the ground.
+    /// Where the player is or was last, its height told: what a plane point takes its own from. At 0, one never told, or at
+    /// the camera's, the player could land under the ground.
     fn grounded(&self) -> Option<[f64; 3]> {
-        self.player.filter(|fix| fix.height).map(|fix| fix.position)
+        let camera = self.run.as_ref().is_some_and(|run| run.told().is_none());
+        self.player.filter(|fix| fix.height && !camera).map(|fix| fix.position)
     }
 
     /// Whether the player can be moved to a plane point.
@@ -131,7 +132,7 @@ impl Board {
         cx: &mut Context<Self>,
     ) -> Option<Task<bool>> {
         let to = place.destination(self.map.ready()?, &self.saved)?;
-        Some(self.move_player(to, self.standing(), valid, cx))
+        Some(self.move_player(to, self.grounded().filter(|_| self.fixed), valid, cx))
     }
 
     /// Where in the game a move to `destination` puts the player, a plane point at the height of `player`; `None` when the

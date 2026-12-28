@@ -43,10 +43,6 @@ impl Atlas {
         Self { size, bgra, parts: HashMap::default(), at: (GAP, GAP), tall: 0, changed: false, full: false }
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.parts.is_empty()
-    }
-
     pub fn part(&mut self, key: Key, image: impl FnOnce() -> Option<Arc<RenderImage>>) -> Option<Part> {
         if let Some(part) = self.parts.get(&key) {
             return *part;
@@ -61,7 +57,13 @@ impl Atlas {
         std::mem::take(&mut self.changed).then(|| self.bgra.clone())
     }
 
-    fn put(&mut self, image: &RenderImage) -> Option<Part> {
+    /// `fresh` gave all of it.
+    pub fn given(&self) -> bool {
+        !self.changed
+    }
+
+    /// Without a key: for what is put once.
+    pub fn put(&mut self, image: &RenderImage) -> Option<Part> {
         let (width, height) = (image.size(0).width.0 as u32, image.size(0).height.0 as u32);
         if self.at.0 + width + GAP > self.size.0 {
             (self.at, self.tall) = ((GAP, self.at.1 + self.tall + GAP), 0);
