@@ -57,6 +57,7 @@ pub(super) fn sample(choices: ToastChoices, left: bool, layer: &Layer, cx: &App)
             Kind::Teleported => notes::teleported(&Went::Pin(name.clone()), back.clone(), cx),
             Kind::Found => notes::found(name.clone(), Some(group.clone()), Some(Tally { found: 12, total: 40 }), cx),
             Kind::Pinned => notes::pinned(t(cx, key::OVERLAY_TOASTS_SAMPLE_MAP), None, cx),
+            Kind::World => notes::look_around(cx),
         })
         .collect();
     edge_stack(&toasts, if left { Side::Left } else { Side::Right }, cx).w_full()

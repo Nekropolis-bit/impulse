@@ -25,6 +25,10 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 - Sync merges, it never overwrites: each PC writes only its own bundle and merges the others' (last stamp wins, a delete at an equal one); a bundle of a newer `v` is left as it is; the `Cursor` moves on only after a merge is on disk. A file no map names leaves the store only after `GRACE_MS`, in a round that took everything whole.
 - A map's first load takes over 0.7's folder or the older file whole; the older files are never written or removed. An export holds no account id.
 
+### The game's camera
+- `camera::Fit` is how the camera's coordinates lie on the trainer's: axes, signs and units, told from where both have the player. No fit, no pins: a guess would put them in wrong places. An offset between the two is not told yet, only logged as no fit.
+- `cameras.json` is a cache: the ways to the camera and the fit are found anew when they lead nowhere.
+
 ### Hotkeys
 - `bindings.json` takes over `hotkeys.json` and `overlay.json` once, only when it is missing (not unreadable); the older files are never written.
 - A choice is a stamped record over the source's default; a reset or an unset moves a layer's `since` (and `blank`), never removes records, so a merge can order them. Stamps only grow (`storage::stamp`).

@@ -17,7 +17,7 @@ The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The 
 - A dialog acts only on the map it opened on (`Board::map_target`); media attach only while the board holds that map and the pin lives.
 - The user's pins are addressed by id, never by index; icons go by `Face`, never a group's index. A pack's records are read-only: a change reaches My map's only.
 - A hidden map pin never shows, not even to a search.
-- Live position and teleport follow the same capable session, not the selected tab. When it leaves, pending moves expire even if a sibling is still live. Distances are game units, never metres.
+- Live position and teleport follow the same capable session, not the selected tab. When it leaves, pending moves expire even if a sibling is still live. Distances are told in metres: an engine counts in metres or centimetres, and `Frame::metre` tells which by the units across the plane.
 - Paint allocates nothing per pin or label; frames are asked only while something moves; a tile is asked only when `Tiles::covers` it, and `Retry` waits without a timer.
 - Anything laid over the stage calls `occlude()`. Clips paint with `paint_surface` on the window's D3D11 device, never through the atlas. Pin links open only `http(s)`.
 
@@ -27,7 +27,7 @@ The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The 
 - A snapshot copy is shared only between the same map, revision and locale; a board taking the other's before it `settled` loads its own too.
 - Each open stage owns its pin buffer. The map and minimap can share the map copy, not the mutable visibility mask.
 - A retained phone watch keeps the chosen map, not a tracker lease. A visible phone shares the open board's fixes or takes a secondary lease that never changes the minimap's frame. Content, the chosen map, Found and the tracked target are shared, cameras and filters are not.
-- NEXT UNFOUND from a key needs a fix: the live map follows the run only while the MINIMAP, NEARBY or TRACKING dock shows.
+- NEXT UNFOUND from a key needs a fix: the live map follows the run only while the MINIMAP, NEARBY or TRACKING dock shows, or its pins stand in the game (`Maps::set_standing`).
 - TELEPORT BACK is the live run's, whatever page shows: it goes exactly to the last teleport's `from`, then forth.
 - The tracker keeps the heading for the whole run on the leaseholder's `Frame`; a lease with another frame starts it over. Closed, a board shows the last fix and a stale bearing.
 - Tiles are decoded with a 1 px border: the atlas filters across an image's edge.

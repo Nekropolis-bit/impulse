@@ -11,7 +11,7 @@ use std::{
 use anyhow::{Context as _, ensure};
 use client::{Registry, storage::Paths};
 use gpui_kit::{Empty, WindowOptions, prelude::*};
-use model::{Canvas, Cursor, Failure, Layers, OverlayDll, Process, Rect, Texture};
+use model::{Canvas, Cursor, Failure, Layers, OverlayDll, Process, Rect, Texture, World};
 
 use super::super::*;
 use crate::{
@@ -74,12 +74,18 @@ impl Layers for Shown {
     fn interact(&self, _: u32, _: bool) {}
     fn block(&self, _: bool) {}
     fn cursor(&self, _: u32, _: Cursor) {}
+    fn world(&self, _: &[String], _: bool) -> Result<World, Failure> {
+        unreachable!("no pins in the world")
+    }
 }
 
 struct NoDll;
 
 impl OverlayDll for NoDll {
     fn enter(&self, _: &Process) -> Result<Canvas, Failure> {
+        unreachable!("no game runs")
+    }
+    fn over(&self, _: &Process, _: &[String], _: bool) -> Result<World, Failure> {
         unreachable!("no game runs")
     }
     fn release(&self) -> Option<String> {

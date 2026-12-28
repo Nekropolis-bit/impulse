@@ -64,6 +64,7 @@ const NAMES: &[&str] = &[
     "Exo 2",
     "Microsoft YaHei UI",
     "JetBrains Mono",
+    "Segoe UI, sans-serif",
     // Language tags the panel's script follows.
     "zh-TW",
     "zh-CN",

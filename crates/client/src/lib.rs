@@ -4,6 +4,7 @@
 
 pub mod api;
 pub mod bindings;
+pub mod camera;
 pub mod engines;
 pub mod library;
 pub mod locales;

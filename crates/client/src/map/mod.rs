@@ -13,6 +13,7 @@ pub mod route;
 pub mod screen;
 pub mod state;
 pub mod unused;
+pub mod world;
 
 pub use content::Content;
 pub(crate) use place::PinRef;

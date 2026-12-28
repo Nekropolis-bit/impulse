@@ -1,15 +1,24 @@
-//! The minimap's side of `Maps`: whether it and the Nearby toast are wanted, the live run it follows, its zoom.
+//! The live map's side of `Maps`: whether anything shows it, the live run it follows, the minimap's zoom.
 
 use gpui_kit::Context;
 
 use super::{LiveRun, Maps};
 
 impl Maps {
-    /// The live map follows the live run while the minimap, the nearby toast or the tracking strip is wanted.
+    /// The live map follows the live run while the minimap, the nearby toast or the tracking strip is wanted, or its pins
+    /// stand in the game (`set_standing`).
     pub fn set_wanted(&mut self, minimap: bool, nearby: bool, tracking: bool, cx: &mut Context<Self>) {
-        self.wanted = minimap || nearby || tracking;
+        self.docked = minimap || nearby || tracking;
         self.live_map.update(cx, |live, cx| live.set_nearby(nearby, cx));
         self.follow_minimap(cx);
+    }
+
+    /// Whether its pins stand in the game's own world.
+    pub fn set_standing(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.standing != on {
+            self.standing = on;
+            self.follow_minimap(cx);
+        }
     }
 
     /// The minimap's zoom: closer for more `levels`, further for fewer. With no live map there is nothing to zoom.
@@ -21,7 +30,7 @@ impl Maps {
 
     /// Only a trainer that can place the player has a run to follow.
     pub(super) fn follow_minimap(&mut self, cx: &mut Context<Self>) {
-        let live = self.runs.read(cx).live_run().filter(|(_, run)| self.wanted && run.tracker.is_some());
+        let live = self.runs.read(cx).live_run().filter(|(_, run)| (self.docked || self.standing) && run.tracker.is_some());
         let run = live.and_then(|(game, run)| {
             let offers = self.library.read(cx).game(game)?.maps().to_vec();
             Some(LiveRun { offers, run: run.clone() })

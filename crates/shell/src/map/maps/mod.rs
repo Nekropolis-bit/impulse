@@ -86,8 +86,9 @@ pub struct Maps {
     // Data demand without a desktop window, camera or tracker.
     watched: bool,
     held_for: Option<GameId>,
-    // The minimap or the nearby toast is wanted.
-    wanted: bool,
+    // What wants the live map: its docks over the game, its pins in the game's world.
+    docked: bool,
+    standing: bool,
     // The Nearby pin's name, from TELEPORT until the live board says it moved the player.
     teleporting: Option<SharedString>,
     // The session the maps follow, and the moves made for it: a change of it ends them (`Maps::follow`).
@@ -160,7 +161,8 @@ impl Maps {
             owed: None,
             watched: false,
             held_for: None,
-            wanted: false,
+            docked: false,
+            standing: false,
             teleporting: None,
             followed: None,
             epoch: Arc::new(()),

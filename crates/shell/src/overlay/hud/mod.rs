@@ -3,6 +3,7 @@
 
 mod gear;
 mod live;
+mod map;
 mod minimap;
 mod mods;
 mod nearby;
@@ -29,8 +30,9 @@ use super::{
     docks::{Docks, Tweaks},
     glance::Glance,
     in_game::InGame,
-    layout::{DOCKS, MAP_DOCK, MINIMAP, MODS, MODS_DOCK, NEARBY, TOASTS, TOASTS_DOCK, TRACKING},
+    layout::{DOCKS, MAP, MAP_DOCK, MINIMAP, MODS, MODS_DOCK, NEARBY, TOASTS, TOASTS_DOCK, TRACKING},
     warning::{Closed, Warning},
+    world::{Eye, WorldPins},
 };
 use crate::{
     cheats::{CheatList, EditorClosed},
@@ -98,12 +100,14 @@ pub struct Hud {
     track: Entity<TrackStrip>,
     // The HUD window over the game while Impulse is behind it.
     _glance: Entity<Glance>,
+    eye: Entity<Eye>,
+    world: Entity<WorldPins>,
     // PIN HERE's shots hide its layers.
     in_game: Entity<InGame>,
     warning: Entity<Warning>,
     gear: Gear,
     // The docks' settings, by dock id.
-    tweaks: [(&'static str, Tweaks); 5],
+    tweaks: [(&'static str, Tweaks); 6],
     // SHOW ON MAP's pin, until the map shows it in its dock.
     on_map: Option<Spot>,
     over: bool,
@@ -118,6 +122,8 @@ impl Hud {
         let docks = cx.new(|_| Docks::load(paths, &DOCKS));
         let live_map = maps.read(cx).live_map().clone();
         let notes = cx.new(|cx| Notes::new(&layer, &docks, &TOASTS_DOCK, &maps, &runs, &settings, cx));
+        let eye = cx.new(|cx| Eye::new(&layer, (&runs, &trainers), &notes, paths, cx));
+        let world = cx.new(|cx| WorldPins::new(&layer, &maps, (&runs, &trainers), &settings, &eye, &notes, cx));
         let glance = cx.new(|cx| Glance::new(&layer, in_game.clone(), docks.clone(), maps.clone(), notes, &settings, cx));
         let minimap = cx.new(|cx| Minimap::new(live_map.clone(), cx));
         let nearby = cx.new(|cx| NearbyToast::new(maps.clone(), layer.clone(), true, cx));
@@ -126,6 +132,7 @@ impl Hud {
         let gear = Gear::new(&hotkeys, cx);
         let tweaks = [
             (MODS, mods::tweaks(&settings)),
+            (MAP, map::tweaks(&settings, &eye, (&runs, &trainers), &hotkeys, cx)),
             (MINIMAP, minimap::tweaks(&hotkeys, live_map.clone(), cx)),
             (NEARBY, nearby::tweaks(&hotkeys, &settings, cx)),
             (TRACKING, track::tweaks(&hotkeys, cx)),
@@ -149,6 +156,8 @@ impl Hud {
             nearby,
             track,
             _glance: glance,
+            eye,
+            world,
             in_game,
             warning,
             gear,
@@ -164,7 +173,7 @@ impl Hud {
     }
 
     fn watch(&self, picker: &Entity<GamePicker>, window: &mut Window, cx: &mut Context<Self>) {
-        redraw_on(&[&self.trainers, &self.runs, &self.hotkeys, &self.cheat_list], cx);
+        redraw_on(&[&self.trainers, &self.runs, &self.hotkeys, &self.cheat_list, &self.eye], cx);
         // The focus must not stay in a gone dialog or editor.
         cx.subscribe_in(&self.warning, window, |hud, _, _: &Closed, window, cx| hud.refocus(window, cx)).detach();
         cx.subscribe_in(&self.ask, window, |hud, _, _: &AskClosed, window, cx| hud.refocus(window, cx)).detach();
@@ -231,11 +240,14 @@ impl Hud {
             Global::ZoomOut => self.maps.update(cx, |maps, cx| maps.zoom_minimap(-ZOOM_STEP, cx)),
             Global::PinHere => self.pin_here(false, cx),
             Global::PinShot => self.pin_here(true, cx),
+            Global::PinThere => self.world.update(cx, |world, cx| world.aim(cx)),
+            Global::PinPut => self.world.update(cx, |world, cx| world.put_there(cx)),
             Global::MarkNearby => self.maps.update(cx, |maps, cx| maps.mark_nearby(cx)),
             Global::ShowNearby => self.show_nearby(window, cx),
             Global::TeleportNearby => self.maps.update(cx, |maps, cx| maps.teleport_nearby(cx)),
             Global::TeleportBack => self.maps.update(cx, |maps, cx| maps.teleport_back(cx)),
             Global::TrackNext => self.maps.update(cx, |maps, cx| maps.track_next(cx)),
+            action => self.world.update(cx, |world, cx| world.press(action, cx)),
         }
     }
 

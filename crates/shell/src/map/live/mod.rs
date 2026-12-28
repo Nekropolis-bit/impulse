@@ -2,6 +2,7 @@
 //! own, which shares the big map's copy and the user's state of it when both show the same map.
 
 mod nearby;
+mod standing;
 
 use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
@@ -22,6 +23,7 @@ use crate::{
     ui::text::content_locale,
 };
 pub use nearby::{Face, Nearby, Picture};
+pub use standing::Standing;
 
 // Tile levels above the map's deepest: where the minimap starts and how far the wheel takes it.
 const ZOOM: f64 = 1.;

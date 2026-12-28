@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::ui::assets::Icon;
 use frame::HEADER;
 pub(super) use frame::{Docked, bar_button, bar_slot, below_header, frame, input, tall, toggles};
-pub(super) use tweaks::{Tweaks, WIDTH as TWEAKS_WIDTH, key_row, list, pref, stops_row, switch_row};
+pub(super) use tweaks::{Tweaks, WIDTH as TWEAKS_WIDTH, key_row, list, pref, press_row, stops_row, switch_row};
 
 pub(super) struct Spec {
     pub id: &'static str,

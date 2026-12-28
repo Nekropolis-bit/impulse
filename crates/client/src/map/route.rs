@@ -1,4 +1,4 @@
-//! What a tracked pin is to the player: how far, on which side and how much higher, in the game's own units.
+//! What a tracked pin is to the player: how far, on which side and how much higher, in metres.
 
 use std::f64::consts::FRAC_PI_4;
 
@@ -31,7 +31,7 @@ impl Side {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Course {
-    /// Along the ground, in game units.
+    /// Along the ground.
     pub distance: f64,
     pub side: Side,
     /// How much higher the pin is than the player, when both heights are known.
@@ -43,8 +43,8 @@ pub struct Course {
 pub fn course(frame: &Frame, player: [f64; 3], height: bool, at: Point, position: Option<[f64; 3]>) -> Course {
     let here = frame.to_map(player);
     let (x, y) = ((at.x - here.x) / frame.scale.0, (at.y - here.y) / frame.scale.1);
-    let rise = position.filter(|_| height).map(|position| frame.height(position) - frame.height(player));
-    Course { distance: x.hypot(y), side: Side::of(here, at), rise }
+    let rise = position.filter(|_| height).map(|position| (frame.height(position) - frame.height(player)) / frame.metre());
+    Course { distance: x.hypot(y) / frame.metre(), side: Side::of(here, at), rise }
 }
 
 /// The one after `current` in the order of distance, around to the nearest; the nearest when `current` is not among
@@ -69,12 +69,15 @@ mod tests {
     }
 
     #[test]
-    fn the_course_is_told_in_game_units() {
-        let (frame, player) = (frame(), [100., 5., 200.]);
-        let at = frame.to_map([130., 0., 160.]);
-        let course = course(&frame, player, true, at, Some([130., 17., 160.]));
-        assert!((course.distance - 50.).abs() < 1e-9, "{course:?}");
-        assert_eq!(course.rise, Some(12.));
+    fn the_course_is_told_in_metres() {
+        for (scale, metre) in [(0.001, 1.), (0.000001, 100.)] {
+            let frame = Frame { scale: (scale, -scale), ..frame() };
+            let place = |x: f64, y: f64, z: f64| [x * metre, y * metre, z * metre];
+            let at = frame.to_map(place(130., 0., 160.));
+            let course = course(&frame, place(100., 5., 200.), true, at, Some(place(130., 17., 160.)));
+            assert!((course.distance - 50.).abs() < 1e-6, "{course:?}");
+            assert_eq!(course.rise, Some(12.));
+        }
     }
 
     #[test]

@@ -12,10 +12,10 @@ use model::{Map, Point};
 use rustc_hash::FxHashMap as HashMap;
 
 use self::order::Layer;
-use super::marker::{Sprite, appearance, corner};
+use super::marker::{Sprite, corner};
 use crate::map::{
     board::{Board, Marks, Place, plane},
-    markers::{GroupIcon, Look, Marker, MarkerPalette, SIZE, TIP},
+    markers::{GroupIcon, Look, Marker, MarkerPalette, SIZE, TIP, appearance},
     stage::{
         Stage,
         camera::{Camera, Pixel},

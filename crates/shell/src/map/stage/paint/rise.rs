@@ -1,4 +1,4 @@
-//! How far above or below the player a pin near them is: an arrow and the game's units under its tip.
+//! How far above or below the player a pin near them is: an arrow and the metres under its tip.
 
 use gpui_kit::{App, SharedString, Window, point, px, rgb};
 use model::{Frame, Map, Point};
@@ -6,9 +6,9 @@ use model::{Frame, Map, Point};
 use super::label::{LabelStyle, text};
 use crate::map::stage::{PaintLook, Stage, camera::Camera};
 
-// On the plane, where about a metre is 1e-4: pins this near get the mark, and none for a smaller difference.
-const NEAR: f64 = 5e-3;
-const LEVEL: f64 = 2e-4;
+// Metres: pins this near get the mark, and none for a smaller difference.
+const NEAR: f64 = 50.;
+const LEVEL: f64 = 2.;
 // Under the tip, clear of the marker.
 const BELOW: f32 = 8.;
 
@@ -39,11 +39,10 @@ impl Stage {
     }
 }
 
-/// The rise as shown, in the game's units: whole below a thousand, by the hundred above; `None` near level or far.
+/// The rise as shown, in metres: whole below a thousand, by the hundred above; `None` near level or far.
 fn rise(frame: &Frame, (at_player, height): (Point, f64), at: Point, position: [f64; 3]) -> Option<i64> {
-    let rise = frame.height(position) - height;
-    // The up axis is in the game's units, as the plane's x is.
-    if (at.x - at_player.x).hypot(at.y - at_player.y) > NEAR || (rise * frame.scale.0).abs() < LEVEL {
+    let rise = (frame.height(position) - height) / frame.metre();
+    if (at.x - at_player.x).hypot(at.y - at_player.y) > frame.span(NEAR) || rise.abs() < LEVEL {
         return None;
     }
     let shown = if rise.abs() < 1000. { rise.round() as i64 } else { (rise / 100.).round() as i64 * 100 };
@@ -61,7 +60,7 @@ mod tests {
 
     #[test]
     fn a_near_pin_shows_its_rise_and_a_far_or_level_one_none() {
-        // A game unit is 1e-4 of the plane, about a metre; z is up.
+        // 10 km of metres; z is up.
         let frame = Frame { axes: [0, 1, 2], origin: Point { x: 0.5, y: 0.5 }, scale: (1e-4, 1e-4) };
         let ground = (Point { x: 0.5, y: 0.5 }, 10.);
         let near = Point { x: 0.501, y: 0.5 };

@@ -6029,6 +6029,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "overlay-camera"
+version = "0.1.0"
+
+[[package]]
 name = "overlay-gpu"
 version = "0.1.0"
 dependencies = [
@@ -6054,12 +6058,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "overlay-scan"
+version = "0.1.0"
+dependencies = [
+ "overlay-camera",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "overlay-sdk"
 version = "0.1.0"
 dependencies = [
+ "overlay-camera",
  "overlay-gpu",
  "overlay-host",
+ "overlay-scan",
  "overlay-types",
+ "overlay-window",
  "windows 0.62.2",
 ]
 

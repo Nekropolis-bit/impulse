@@ -88,7 +88,6 @@ impl Nearby {
     /// A pin found goes, and is told again once it is not; the shown one is read again, from a new copy of the map too
     /// (moved, edited, hidden, found or gone), and goes out of reach of the last position; what shows now may be near.
     fn refiltered(&mut self, cx: &mut Context<Self>) {
-        let reach = self.settings.reach();
         let board = self.board.read(cx);
         let shown = board.id();
         self.told.retain(|told| Some(&told.spot.map) != shown || !found(&board.saved, &told.spot.pin));
@@ -96,10 +95,10 @@ impl Nearby {
             && toast.spot.map == *id
         {
             let listing = board.listing(map);
-            let here = map.frame.as_ref().zip(board.player()).map(|(frame, player)| frame.to_map(player));
+            let here = map.frame.as_ref().zip(board.player()).map(|(frame, player)| (frame.to_map(player), self.settings.reach(frame)));
             let place = toast.spot.pin.place(map).filter(listing.unfound());
             let near = place.and_then(|place| toast_of(board, map, id, place));
-            match near.filter(|toast| here.is_none_or(|here| within(toast.at, here, reach))) {
+            match near.filter(|toast| here.is_none_or(|(here, reach)| within(toast.at, here, reach))) {
                 Some(toast) => {
                     if let Some(told) = self.told.iter_mut().find(|told| told.spot == toast.spot) {
                         told.at = toast.at;
@@ -177,12 +176,11 @@ impl Nearby {
         if !self.on {
             return;
         }
-        let reach = self.settings.reach();
         let next = {
             let board = self.board.read(cx);
             let (Load::Ready(map), Some(player), Some(id)) = (&board.map, board.player(), board.id()) else { return };
             let Some(frame) = &map.frame else { return };
-            let here = frame.to_map(player);
+            let (here, reach) = (frame.to_map(player), self.settings.reach(frame));
             let saved = &board.saved;
             self.told.retain(|told| within(told.at, here, 2. * reach));
             // A toast of the map the board showed before is gone with it.

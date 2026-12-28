@@ -33,6 +33,8 @@ use crate::{
 
 // A pill is read at a glance, and a key pressed again starts its time anew.
 const MOD_SHOWS: Duration = Duration::from_secs(2);
+// Until the camera is found, or asked for again.
+const TURN_SHOWS: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Copy)]
 pub(in crate::overlay) enum Kind {
@@ -41,10 +43,11 @@ pub(in crate::overlay) enum Kind {
     Teleported,
     Found,
     Pinned,
+    World,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::Ready, Kind::Teleported, Kind::Found, Kind::Pinned, Kind::Mods];
+    pub const ALL: [Kind; 6] = [Kind::Ready, Kind::Teleported, Kind::Found, Kind::Pinned, Kind::World, Kind::Mods];
 
     /// A note of the same kind takes the place of the one shown; its switch in the dock's settings is named so too.
     pub fn id(self) -> &'static str {
@@ -54,6 +57,7 @@ impl Kind {
             Kind::Teleported => "toasts-teleported",
             Kind::Found => "toasts-found",
             Kind::Pinned => "toasts-pinned",
+            Kind::World => "toasts-world",
         }
     }
 
@@ -64,6 +68,7 @@ impl Kind {
             Kind::Teleported => key::MAP_TELEPORTED,
             Kind::Found => key::MAP_FOUND,
             Kind::Pinned => key::OVERLAY_PIN_SAVED,
+            Kind::World => key::OVERLAY_WORLD,
         }
     }
 
@@ -83,6 +88,7 @@ impl Kind {
             Kind::Teleported => &mut choices.teleported,
             Kind::Found => &mut choices.found,
             Kind::Pinned => &mut choices.pinned,
+            Kind::World => &mut choices.world,
         }
     }
 }
@@ -138,6 +144,29 @@ impl Notes {
     pub fn ready(&mut self, cx: &mut Context<Self>) {
         let toast = ready(key_text(Some(self.layer.read(cx).hotkey())), cx);
         self.push(Kind::Ready, toast, cx);
+    }
+
+    /// The game's camera is looked for by its turns.
+    pub fn look_around(&mut self, cx: &mut Context<Self>) {
+        self.show(Kind::World, Kind::World.id(), look_around(cx), TURN_SHOWS, cx);
+    }
+
+    /// It is found: in the place of `look_around`.
+    pub fn world_found(&mut self, cx: &mut Context<Self>) {
+        let toast = edge_toast(t(cx, Kind::World.title())).detail(t(cx, key::OVERLAY_WORLD_FOUND)).icon(Icon::Pin.path());
+        self.push(Kind::World, toast, cx);
+    }
+
+    /// Nobody looks for it any more: `look_around` asks in vain.
+    pub fn world_left(&mut self, cx: &mut Context<Self>) {
+        self.rail.update(cx, |rail, cx| rail.dismiss(Kind::World.id(), cx));
+    }
+
+    /// Only the button behind the MAP dock's cog looks for it again.
+    pub fn world_unfound(&mut self, cx: &mut Context<Self>) {
+        let toast = edge_toast(t(cx, key::OVERLAY_WORLD_UNFOUND)).detail(t(cx, key::OVERLAY_WORLD_UNFOUND_HELP)).icon(Icon::Pin.path());
+        let toast = toast.trail(Trail::Key(key_text(Some(self.layer.read(cx).hotkey()))));
+        self.show(Kind::World, Kind::World.id(), toast, TURN_SHOWS, cx);
     }
 
     fn heard(&mut self, event: &MapsEvent, cx: &mut Context<Self>) {
@@ -209,6 +238,10 @@ impl Notes {
 pub(in crate::overlay) fn ready(hotkey: SharedString, cx: &App) -> EdgeToast {
     let toast = edge_toast(t(cx, Kind::Ready.title())).detail(t(cx, key::OVERLAY_READY_OPEN));
     toast.icon(Icon::Layers.path()).trail(Trail::Key(hotkey))
+}
+
+pub(in crate::overlay) fn look_around(cx: &App) -> EdgeToast {
+    edge_toast(t(cx, Kind::World.title())).detail(t(cx, key::OVERLAY_WORLD_TURN)).icon(Icon::Pin.path())
 }
 
 fn at(cheat: &Cheat, value: f64, cx: &App) -> EdgeToast {

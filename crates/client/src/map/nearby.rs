@@ -3,12 +3,8 @@
 
 use std::time::Duration;
 
-use model::Point;
+use model::{Frame, Point};
 use serde::{Deserialize, Serialize};
-
-/// About a metre as a share of the map plane (right on a 10 km map): a share holds on any engine, whose units may be
-/// metres or centimetres, so the radius is told as approximate.
-const PER_METRE: f64 = 1e-4;
 
 /// What the user may pick for `Settings::hide_after`, in seconds; 0 keeps the popup.
 pub const HIDE_AFTER: [u8; 4] = [0, 5, 10, 30];
@@ -37,8 +33,8 @@ impl Default for Settings {
 }
 
 impl Settings {
-    pub fn reach(&self) -> f64 {
-        f64::from(self.radius) * PER_METRE
+    pub fn reach(&self, frame: &Frame) -> f64 {
+        frame.span(self.radius.into())
     }
 
     pub fn hide_after(&self) -> Option<Duration> {
@@ -64,7 +60,7 @@ pub fn within(at: Point, here: Point, reach: f64) -> bool {
     squared(at, here) <= reach * reach
 }
 
-fn squared(at: Point, here: Point) -> f64 {
+pub(super) fn squared(at: Point, here: Point) -> f64 {
     let (x, y) = (at.x - here.x, at.y - here.y);
     x * x + y * y
 }
@@ -73,13 +69,16 @@ fn squared(at: Point, here: Point) -> f64 {
 mod tests {
     use super::*;
 
+    // Of 10 km.
+    const FRAME: Frame = Frame { axes: [0, 1, 2], origin: Point { x: 0.5, y: 0.5 }, scale: (1e-4, -1e-4) };
+
     fn at(x: f64, y: f64) -> Point {
         Point { x, y }
     }
 
     #[test]
     fn the_closest_kept_pin_within_reach_wins() {
-        let reach = Settings::default().reach();
+        let reach = Settings::default().reach(&FRAME);
         let pins = [(at(0.5, 0.502), 'a'), (at(0.5, 0.501), 'b'), (at(0.5, 0.5005), 'c'), (at(0.6, 0.6), 'd')];
         assert_eq!(nearest(at(0.5, 0.5), reach, pins, |_| true), Some('c'));
         assert_eq!(nearest(at(0.5, 0.5), reach, pins, |&pin| pin != 'c'), Some('b'));
@@ -89,7 +88,7 @@ mod tests {
     #[test]
     fn a_wider_radius_reaches_a_farther_pin() {
         let (here, pin) = (at(0.5, 0.5), at(0.5, 0.509));
-        let reach = |radius| Settings { radius, ..Settings::default() }.reach();
+        let reach = |radius| Settings { radius, ..Settings::default() }.reach(&FRAME);
         assert!(!within(pin, here, reach(50)));
         assert!(within(pin, here, reach(100)));
     }

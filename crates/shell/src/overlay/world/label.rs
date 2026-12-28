@@ -1,0 +1,72 @@
+//! A pin's label in pieces, so that a distance that changes draws nothing anew: the name, a digit after another, the end.
+
+use std::sync::Arc;
+
+use gpui_kit::{App, DevicePixels, RenderImage, SvgSize, SvgTextFont, size};
+
+const FAMILY: &str = "Segoe UI, sans-serif";
+const HEIGHT: f32 = 22.;
+const FONT: f32 = 13.;
+const PAD: f32 = 8.;
+const SPACE: f32 = 5.;
+const ROUND: f32 = 5.;
+const LONGEST: usize = 32;
+
+/// How far a piece goes under its neighbour, on each side: the game's sampler mixes in a pixel beyond an edge.
+pub(super) const UNDER: u16 = 1;
+
+struct Words<'a> {
+    text: &'a str,
+    weight: &'a str,
+    opacity: f32,
+    /// From the piece's own edge.
+    left: f32,
+}
+
+pub(super) fn height(scale: f32) -> u32 {
+    (HEIGHT * scale).round() as u32
+}
+
+pub(super) fn name(name: &str, scale: f32, cx: &App) -> Option<Arc<RenderImage>> {
+    let short = name.char_indices().nth(LONGEST).map(|(end, _)| format!("{}…", name[..end].trim_end()));
+    let words = Words { text: short.as_deref().unwrap_or(name), weight: "600", opacity: 1., left: PAD * scale };
+    let width = PAD * scale + wide(&words, scale, cx)? + SPACE * scale;
+    piece(width, (true, false), Some(words), scale, cx)
+}
+
+pub(super) fn digit(digit: char, scale: f32, cx: &App) -> Option<Arc<RenderImage>> {
+    let words = Words { text: &digit.to_string(), weight: "400", opacity: 0.75, left: 0. };
+    piece(wide(&words, scale, cx)?, (false, false), Some(words), scale, cx)
+}
+
+pub(super) fn end(scale: f32, cx: &App) -> Option<Arc<RenderImage>> {
+    piece(PAD * scale, (false, true), None, scale, cx)
+}
+
+fn wide(words: &Words, scale: f32, cx: &App) -> Option<f32> {
+    let font = SvgTextFont { family: FAMILY, size: FONT * scale, weight: words.weight, style: "normal" };
+    cx.svg_renderer().measure_text_width(words.text, &font).ok()
+}
+
+/// `starts` and `ends` the label's plate, else the plate goes on beyond the piece.
+fn piece(width: f32, (starts, ends): (bool, bool), words: Option<Words>, scale: f32, cx: &App) -> Option<Arc<RenderImage>> {
+    let under = i32::from(UNDER);
+    let (width, height) = (width.ceil() as i32 + 2 * under, height(scale) as i32);
+    let from = if starts { under } else { -width };
+    let to = if ends { width - under } else { 2 * width };
+    let text = words.map_or_else(String::new, |Words { text, weight, opacity, left }| {
+        let text = text.replace('&', "&#38;").replace('<', "&#60;");
+        let (left, line, font) = (left + under as f32, (HEIGHT / 2. + FONT * 0.36) * scale, FONT * scale);
+        format!(
+            r##"<text xml:space="preserve" x="{left}" y="{line}" font-family="{FAMILY}" font-size="{font}" font-weight="{weight}" fill="#fff" fill-opacity="{opacity}">{text}</text>"##
+        )
+    });
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}"><rect x="{from}" width="{}" height="{height}" rx="{}" fill="#0b0d12" fill-opacity="0.8"/>{text}</svg>"##,
+        to - from,
+        ROUND * scale
+    );
+    let renderer = cx.svg_renderer();
+    let parsed = renderer.parse_svg(svg.as_bytes()).map_err(|e| log::debug!("label: {e}")).ok()?;
+    renderer.render_parsed(&parsed, SvgSize::ExactSize(size(DevicePixels(width), DevicePixels(height)))).ok()
+}

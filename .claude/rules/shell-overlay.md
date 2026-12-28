@@ -5,7 +5,7 @@ paths:
 
 # shell overlay
 
-`overlay/`: the overlay over the game and inside it. `Layer` is the window's mode (`over` over the game and back, `over/inside.rs` its IN-GAME side); `InGame` owns the live run's canvas and resolves the mode; `Dll` the in-game overlay's release here and its fetch; `Hud` is the view and its `Docks`; `Glance` the panes over the game while Impulse is behind it; `Notes` the notes over the game.
+`overlay/`: the overlay over the game and inside it. `Layer` is the window's mode (`over` over the game and back, `over/inside.rs` its IN-GAME side); `InGame` owns the live run's canvas and resolves the mode; `Dll` the in-game overlay's release here and its fetch; `Hud` is the view and its `Docks`; `Glance` the panes over the game while Impulse is behind it; `Notes` the notes over the game; `Eye` the game's camera, looked for and followed; `WorldPins` the live map's pins in the game's own world.
 
 ## Invariants
 - Hotkey, foreground events, activation loss and UI asks are `Ask`s run one at a time by the one `switch` task. Win32 calls that move, show, raise, lower or cloak our window run there (or in `Glance`'s call task), never inside a GPUI update: they run GPUI's callbacks at once.
@@ -17,6 +17,10 @@ paths:
 - The map never names the overlay: the `Hud` hands `Maps` the shot (PIN HERE WITH A SHOT) and keeps SHOW ON MAP's `Spot` until `Maps::reveal` takes it.
 - A dock's settings write their owners' state (prefs, `LiveMap`, `Hotkeys`' keys), never a copy. Dock layout is one for all games (`docks.json`).
 - A closed dock is drawn on for a moment as its last picture (the kit's `genie`): `hold` is not asked for it, and what it showed may go at once. It keeps `full` till it is gone, so one shown again on its way comes back as it left.
+- `WorldPins` tells which pins show and how they look, four times a second; the DLL keeps them on their places in each frame, by the camera it reads itself. A part of the atlas that a mark on the screen shows never changes: a full atlas starts over with no marks shown. A shot hides them too (`InGame::veil`), and the next tick brings them back.
+- PIN THERE (`world/aim.rs`) is a mode its key turns on and off. The DLL draws the ring on the surface and how far it is by itself, counted as the pins' labels are, both no farther than `FARTHEST`: a starry sky may have a depth; `Global::PinPut`, bound only for the mode and hidden from the game by our hook and, a mouse button, by the DLL too, asks the game's depth for the point once, and the pin ends the mode. Over the game nobody has the depth: `Surface::Unsupported`. A map in the trainer's coordinates takes the point through `Fit::to_game`.
+- `Eye` is one per game, not per map: a tab's switch never searches anew. It looks for the camera only while someone needs it: pins on a trainer's map once the trainer tells where the player is (a menu has none), or a lease on one of the run's camera trackers (`eye`, `fitted`). The SDK then searches while the game is in front with the cursor hidden, asks to look around after 10 s of that and gives up after a minute; `Eye::find`, the button behind the MAP dock's cog, forgets the kept ways and searches at once. Where nothing of ours is inside the game, `InGame::open_world` opens the same world in a window over it (the SDK's own thread): what follows is one code for both.
+- The keys of the pin under the crosshair (`world/focus.rs`) act on that pin or do nothing, never on NEARBY's. Editing moves a draft; only the big board writes it.
 - A new dock: a `Spec` in `DOCKS` (`layout.rs`), an arm in `Hud::render`, its `Tweaks` in `Hud`'s list by dock id.
 
 ## Traps

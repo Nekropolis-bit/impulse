@@ -9,7 +9,7 @@ use gpui_kit::{
     AnyElement, App, DevicePixels, Hsla, RenderImage, Rgba, SvgSize, Window, component::h_flex, div, img, prelude::*, px, rgb, size,
 };
 use image::{Frame, RgbaImage, imageops};
-use model::Glyph;
+use model::{Glyph, Map};
 use rustc_hash::FxHashMap as HashMap;
 use tweak_ui::tokens;
 
@@ -186,6 +186,14 @@ fn render(svg: &str, width: u32, height: u32, cx: &App) -> Option<Arc<RenderImag
     let parsed = renderer.parse_svg(svg.as_bytes()).map_err(|e| log::debug!("map icon: {e}")).ok()?;
     let exact = SvgSize::ExactSize(size(DevicePixels(width as i32), DevicePixels(height as i32)));
     renderer.render_parsed(&parsed, exact).ok()
+}
+
+/// How a map's own pin looks.
+pub fn appearance(map: &Map, index: usize, found: bool, look: Look) -> (Marker, Option<Face>) {
+    let pin = &map.pins[index];
+    let category = &map.categories[pin.group.0];
+    let face = category.groups.get(pin.group.1).and_then(|group| group.icon.as_ref()).map(|_| Face::Map(pin.group));
+    (Marker { fill: category.color, look, found, level: pin.level }, face)
 }
 
 fn rgb_u32(color: Hsla) -> u32 {

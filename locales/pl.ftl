@@ -1048,6 +1048,17 @@ overlay-ready-open = Naciśnij, aby otworzyć
 overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = Zapisano pinezkę
 overlay-mod-changed = Zmiana moda
+# overlay-world = Pins in the world
+# overlay-world-radius = Pins shown within
+# overlay-world-heightless = Pins with no height
+# overlay-world-find = Find again
+# overlay-world-waits = Camera: waits for the game
+# overlay-world-looks = Camera: being looked for
+# overlay-world-sees = Camera: found
+# overlay-world-unfound = Camera not found
+# overlay-world-unfound-help = Open the overlay, then the map's settings
+# overlay-world-turn = Look around for a few seconds to turn them on
+# overlay-world-found = Camera found
 overlay-mod-refused = Nie zastosowano
 overlay-collection-on = { $count ->
     [one] { $count } mod wł.

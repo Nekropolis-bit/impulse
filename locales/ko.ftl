@@ -931,6 +931,17 @@ overlay-ready-open = 눌러서 열기
 overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = 핀 저장됨
 overlay-mod-changed = 모드 변경됨
+# overlay-world = Pins in the world
+# overlay-world-radius = Pins shown within
+# overlay-world-heightless = Pins with no height
+# overlay-world-find = Find again
+# overlay-world-waits = Camera: waits for the game
+# overlay-world-looks = Camera: being looked for
+# overlay-world-sees = Camera: found
+# overlay-world-unfound = Camera not found
+# overlay-world-unfound-help = Open the overlay, then the map's settings
+# overlay-world-turn = Look around for a few seconds to turn them on
+# overlay-world-found = Camera found
 overlay-mod-refused = 적용 안 됨
 overlay-collection-on = { $count ->
    *[other] 모드 { $count }개 켜짐

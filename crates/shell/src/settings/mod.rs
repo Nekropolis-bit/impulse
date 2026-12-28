@@ -34,7 +34,7 @@ use tweak_ui::{Words, motion::set_glide, set_words};
 use client::{
     Registry,
     library::GameId,
-    map::nearby,
+    map::{nearby, world},
     profile::{OverlayChoice, OverlayMode},
     storage::{Paths, Stored},
 };
@@ -156,6 +156,8 @@ pub struct Prefs {
     overlay: OverlayChoice,
     /// What the HUD's Nearby toast shows and when it goes.
     pub nearby: nearby::Settings,
+    /// Which pins stand in the game's own world.
+    pub world: world::Settings,
     /// Which notes the overlay shows over the game, and how long.
     pub toasts: ToastChoices,
     /// Keeping the maps the same on the user's PCs.

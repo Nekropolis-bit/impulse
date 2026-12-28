@@ -119,10 +119,11 @@ impl Maps {
     }
 
     /// Where the player is now: the fix of the board that follows the run (the big map while it is open and the live map
-    /// is not), else the other's last.
+    /// is not), else the other's last, else the one its pins in the game go by.
     fn player(&self, cx: &gpui_kit::App) -> Option<[f64; 3]> {
         let (big, live) = (self.board.read(cx), self.live_map.read(cx).board.read(cx));
         let boards = if big.is_open() && !live.is_open() { [big, live] } else { [live, big] };
-        boards.into_iter().find_map(Board::fix).map(|fix| fix.position)
+        let standing = || self.runs.read(cx).live_run().filter(|_| self.standing)?.1.tracker.as_ref()?.read(cx).last();
+        boards.into_iter().find_map(Board::fix).or_else(standing).map(|fix| fix.position)
     }
 }

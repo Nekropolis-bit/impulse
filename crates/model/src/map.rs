@@ -197,6 +197,9 @@ pub struct AccountPin {
     pub found: bool,
 }
 
+/// Units across the plane of a game that counts in centimetres, at least: half a kilometre. In metres no map is that wide.
+const CENTIMETRES: f64 = 5e4;
+
 /// How the game's coordinates lie on the map plane.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Frame {
@@ -224,6 +227,16 @@ impl Frame {
 
     pub fn height(&self, position: [f64; 3]) -> f64 {
         position[self.axes[2]]
+    }
+
+    /// Game units in a metre: engines count in metres or in centimetres, told apart by how many cross the plane.
+    pub fn metre(&self) -> f64 {
+        if self.scale.0.abs() * CENTIMETRES < 1. { 100. } else { 1. }
+    }
+
+    /// So many metres on the plane.
+    pub fn span(&self, metres: f64) -> f64 {
+        metres * self.metre() * self.scale.0.abs()
     }
 
     /// `position`, `by` game units higher.
@@ -290,5 +303,15 @@ mod tests {
         assert_eq!(frame.height(position), 7.);
         let back = frame.to_game(at, 7.);
         assert!(back.iter().zip(position).all(|(got, want)| (got - want).abs() < 1e-9), "{back:?}");
+    }
+
+    #[test]
+    fn a_metre_is_told_by_the_units_across_the_plane() {
+        let across = |units: f64| Frame { axes: [0, 1, 2], origin: Point { x: 0.5, y: 0.5 }, scale: (1. / units, -1. / units) };
+        for (units, metre) in [(3_519., 1.), (23_925., 1.), (425_979., 100.), (881_461., 100.)] {
+            let frame = across(units);
+            assert_eq!(frame.metre(), metre);
+            assert!((frame.span(200.) * units - 200. * metre).abs() < 1e-6);
+        }
     }
 }

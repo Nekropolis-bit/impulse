@@ -920,6 +920,17 @@ overlay-ready-open = 按下以開啟
 overlay-found-detail = { $group }，{ $name }
 overlay-pin-saved = 已儲存標記
 overlay-mod-changed = 修改項目已變更
+# overlay-world = Pins in the world
+# overlay-world-radius = Pins shown within
+# overlay-world-heightless = Pins with no height
+# overlay-world-find = Find again
+# overlay-world-waits = Camera: waits for the game
+# overlay-world-looks = Camera: being looked for
+# overlay-world-sees = Camera: found
+# overlay-world-unfound = Camera not found
+# overlay-world-unfound-help = Open the overlay, then the map's settings
+# overlay-world-turn = Look around for a few seconds to turn them on
+# overlay-world-found = Camera found
 overlay-mod-refused = 未套用
 overlay-collection-on = { $count ->
    *[other] { $count } 個修改項目已開啟

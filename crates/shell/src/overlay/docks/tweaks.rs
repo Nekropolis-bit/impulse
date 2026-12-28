@@ -7,13 +7,14 @@ use gpui_kit::{
     AnyElement, App, ElementId, Entity, IntoElement, Pixels, SharedString,
     base::Align,
     component::{h_flex, v_flex},
+    div,
     prelude::*,
     px,
 };
 use i18n::Key;
 use tweak_ui::{
-    Text, tokens,
-    widgets::{Side, Size, Slider, icon, icon_button, menu_control, popover, switch, text},
+    Role, Text, tokens,
+    widgets::{Press, Side, Size, Slider, Variant, button, icon, icon_button, menu_control, popover, switch, text},
 };
 
 use super::{Docks, Spec};
@@ -101,6 +102,12 @@ pub fn stops_row<T: Copy + Into<u32> + 'static>(
     .when(!tk.character.ticks, |slider| slider.w(px(SLIDER)));
     let control = h_flex().flex_none().gap(tk.u(2.)).child(text(Text::Meta, shown, cx).text_color(tk.color.text_3)).child(slider);
     menu_control((ElementId::from(id), "name"), name, control, cx).into_any_element()
+}
+
+/// What `said` tells of, and a button for it unless there is nothing to `press`.
+pub fn press_row<P: Fn(&mut App) + 'static>(id: &'static str, said: Key, label: Key, press: Option<P>, cx: &App) -> AnyElement {
+    let button = |press: P| button(id, t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(move |_, _, cx| press(cx));
+    menu_control((ElementId::from(id), "name"), t(cx, said), div().children(press.map(button)), cx).into_any_element()
 }
 
 /// One of the app's hotkeys: its name and its cap, which binds it.

@@ -4,21 +4,25 @@
 
 #[cfg(test)]
 mod tests;
+mod veil;
 
 use std::{
     cell::{Cell, RefCell},
     mem,
-    rc::{Rc, Weak},
+    rc::Rc,
     time::{Duration, Instant},
 };
 
 use blocking::unblock;
 use client::profile::OverlayMode;
-use futures::StreamExt;
+use futures::{StreamExt, stream::BoxStream};
 use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, MirrorFence, MirrorFrame, ScrollCursor, Task, WeakEntity};
 use i18n::Key;
-use model::{Canvas, CanvasEvent, Cursor, Failure, FailureKind, Fence, Layers, Process, Rect, Texture};
+use model::{Canvas, CanvasEvent, Cursor, Failure, FailureKind, Fence, Layers, Process, Scene, Sight, Texture, World};
 use overlay_window::place;
+
+pub(super) use veil::Veiled;
+use veil::{Mirrored, Veil};
 
 use super::dll::{Dll, DllEvent};
 use crate::{
@@ -86,73 +90,9 @@ pub struct InGame {
     reader: Option<Task<()>>,
     // The canvas's: a shot of an older canvas never touches the current one.
     veil: Option<Rc<Veil>>,
-}
-
-/// A canvas's layers hidden while shots of the game are taken (`shots`); each running mirror's last frame shows its
-/// layer again after the last.
-struct Veil {
-    layers: Weak<dyn Layers>,
-    shots: Cell<u32>,
-    mirrors: RefCell<[Weak<Mirrored>; LAYERS.len()]>,
-}
-
-/// A shot of the game under way: its canvas's layers show again once the last is dropped, whatever ended it.
-pub(super) struct Veiled(Rc<Veil>);
-
-impl Drop for Veiled {
-    fn drop(&mut self) {
-        let Veiled(veil) = self;
-        veil.shots.set(veil.shots.get() - 1);
-        if veil.shots.get() == 0 {
-            for mirror in veil.mirrors.borrow().iter().filter_map(Weak::upgrade) {
-                mirror.show();
-            }
-        }
-    }
-}
-
-/// The frame and its first-show callback live exactly as long as the active mirror.
-struct Mirrored {
-    layer: u32,
-    veil: Rc<Veil>,
-    at: Cell<(i32, i32)>,
-    last: Cell<Option<Texture>>,
-    previous: Option<((i32, i32), Texture)>,
-    first: Cell<Option<Box<dyn FnOnce()>>>,
-}
-
-impl Mirrored {
-    fn new(veil: &Rc<Veil>, layer: u32, at: (i32, i32), first: impl FnOnce() + 'static) -> Rc<Self> {
-        // A shot may end after a repack starts but before the first replacement draw.
-        let previous = veil.mirrors.borrow()[layer as usize].upgrade().and_then(|old| old.frame());
-        let mirror = Rc::new(Self {
-            layer,
-            veil: veil.clone(),
-            at: Cell::new(at),
-            last: Cell::new(None),
-            previous,
-            first: Cell::new(Some(Box::new(first))),
-        });
-        veil.mirrors.borrow_mut()[layer as usize] = Rc::downgrade(&mirror);
-        mirror
-    }
-
-    fn frame(&self) -> Option<((i32, i32), Texture)> {
-        self.last.get().map(|texture| (self.at.get(), texture)).or(self.previous)
-    }
-
-    fn show(&self) {
-        if self.veil.shots.get() != 0 || !std::ptr::eq(self.veil.mirrors.borrow()[self.layer as usize].as_ptr(), self) {
-            return;
-        }
-        let (Some(layers), Some(((x, y), frame))) = (self.veil.layers.upgrade(), self.frame()) else { return };
-        layers.show(self.layer, Rect { x, y, width: frame.width, height: frame.height }, frame);
-        if self.last.get().is_some()
-            && let Some(first) = self.first.take()
-        {
-            first();
-        }
-    }
+    // The game's world, while its camera is wanted (`world`), inside the game or over it.
+    scene: Option<Box<dyn Scene>>,
+    scene_over: bool,
 }
 
 impl EventEmitter<InGameEvent> for InGame {}
@@ -165,7 +105,13 @@ impl InGame {
         trainers: &Entity<Trainers>,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(settings, |in_game, _, cx| in_game.rewant(cx)).detach();
+        cx.observe(settings, |in_game, settings, cx| {
+            if let Some(scene) = &in_game.scene {
+                scene.hide_from_capture(settings.read(cx).prefs().hide_from_capture);
+            }
+            in_game.rewant(cx);
+        })
+        .detach();
         cx.subscribe(trainers, |in_game, _, event: &TrainerEvent, cx| {
             if matches!(event, TrainerEvent::Changed(game) if in_game.runs.read(cx).live_game() == Some(game)) {
                 in_game.rewant(cx);
@@ -205,6 +151,8 @@ impl InGame {
             other_gpu: false,
             reader,
             veil: None,
+            scene: None,
+            scene_over: false,
         };
         in_game.remode(cx);
         in_game
@@ -317,7 +265,48 @@ impl InGame {
         for layer in LAYERS {
             layers.hide(layer);
         }
+        // Whoever has marks in it shows them again.
+        if let Some(scene) = &self.scene {
+            scene.show(Vec::new());
+        }
         Some(Veiled(veil.clone()))
+    }
+
+    /// A shot of the game is taken now.
+    pub(super) fn veiled(&self) -> bool {
+        self.veil.as_ref().is_some_and(|veil| veil.shots.get() > 0)
+    }
+
+    /// Whether the live game's world may be opened: inside it, else over it once nothing is on its way inside.
+    pub(super) fn opens_world(&self, cx: &App) -> bool {
+        self.size().is_some() || !client::wine() && !self.off() && !self.coming() && self.runs.read(cx).process().is_some()
+    }
+
+    /// Looks for the game's camera, in the place of the world before.
+    pub(super) fn open_world(&mut self, known: &[String], now: bool, cx: &App) -> Result<BoxStream<'static, Sight>, Failure> {
+        let inside = self.layers.as_ref().filter(|_| self.size().is_some());
+        let World { scene, sights } = match (inside, self.runs.read(cx).process()) {
+            (Some(layers), _) => layers.world(known, now)?,
+            (None, Some(game)) => self.dll.read(cx).files().over(game, known, now)?,
+            (None, None) => return Err(Failure::new(FailureKind::GameExited)),
+        };
+        self.scene_over = inside.is_none();
+        scene.hide_from_capture(self.settings.read(cx).prefs().hide_from_capture);
+        self.scene = Some(scene);
+        Ok(sights)
+    }
+
+    /// The world is open over the game.
+    pub(super) fn world_over(&self) -> bool {
+        self.scene.is_some() && self.scene_over
+    }
+
+    pub(super) fn close_world(&mut self) {
+        self.scene = None;
+    }
+
+    pub(super) fn scene(&self) -> Option<&dyn Scene> {
+        self.scene.as_deref()
     }
 
     /// A window's cursor callback: the cursor it wants shows over `layer` in the game.
@@ -395,8 +384,9 @@ impl InGame {
 
     fn drop_canvas(&mut self, cx: &mut Context<Self>) {
         self.generation += 1;
-        let had = self.layers.take().is_some();
-        (self.ready, self.landed, self.size, self.veil, self.other_gpu) = (false, None, None, None, false);
+        // One on its way is not to come any more.
+        let had = self.layers.take().is_some() || self.asking;
+        (self.ready, self.landed, self.size, self.veil, self.other_gpu, self.scene) = (false, None, None, None, false, None);
         if had {
             cx.emit(InGameEvent::Gone);
         }

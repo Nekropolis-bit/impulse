@@ -61,6 +61,7 @@ entries! {
     // The game the library leaves to Linux's `impulse-proton`, for it to start.
     launch: "launch",
     docks: "docks.json",
+    cameras: "cameras.json",
     // Older builds' keys of the overlay, taken over once by `bindings`.
     overlay: "overlay.json",
     minimap: "minimap.json",

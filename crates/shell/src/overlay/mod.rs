@@ -18,6 +18,7 @@ mod shot;
 mod switch;
 mod unavailable;
 mod warning;
+mod world;
 
 use std::{iter, sync::Arc};
 
