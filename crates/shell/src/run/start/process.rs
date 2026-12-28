@@ -14,7 +14,7 @@ use tweak_ui::{
 };
 
 use crate::{
-    run::{RunEvent, Runs, State},
+    run::{RunEvent, Runs, Solo, State},
     ui::{key, text::t},
 };
 
@@ -47,6 +47,7 @@ impl Runs {
     fn can_choose(&self, game: &GameId, cx: &App) -> bool {
         self.playing.is_none()
             && match self.state(game, cx) {
+                _ if self.opening.is_some() => self.solo(game) == Some(Solo::Opening(Stage::WaitingForGame)),
                 State::Starting(stage) => stage == Stage::WaitingForGame,
                 State::Failed(error) => {
                     !self.is_active()
@@ -62,18 +63,25 @@ impl Runs {
         if !self.can_choose(game, cx) {
             return;
         }
-        let waiting = self.selected_id(game, cx);
-        if let Some(id) = waiting {
+        let attempt = self.selected_id(game, cx);
+        let waiting = attempt.is_some() || self.opening.is_some();
+        let alone = self.opening.is_some() || self.failure(game, cx).is_some_and(|failed| failed.trainer.is_none());
+        if waiting {
             if self.library.read(cx).game(game).is_some_and(|game| game.process.as_deref() == process) {
                 return;
             }
-            self.remove(id, None, false);
+            self.opening = None;
+            if let Some(id) = attempt {
+                self.remove(id, None, false);
+            }
             self.changed(RunEvent::Ended, cx);
         }
         self.library.update(cx, |library, cx| library.set_process(game, process, cx));
-        if waiting.is_some() || process.is_some() {
+        match waiting || process.is_some() {
+            true if alone => self.play_alone(game, cx),
             // The dropped run's sheet is free only later: the launch waits for it.
-            self.launch(game.clone(), cx);
+            true => self.launch(game.clone(), cx),
+            false => {}
         }
     }
 }

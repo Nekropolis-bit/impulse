@@ -1,5 +1,6 @@
 //! Only the first attempt can launch. Later attempts get the pinned process, never a discovery request.
 
+mod alone;
 mod blocked;
 mod elevation;
 mod process;
@@ -19,6 +20,8 @@ use crate::ui::{
     key,
     text::{app_text, text},
 };
+pub use alone::Solo;
+pub(super) use alone::{Alone, Opening};
 pub use blocked::Blocked;
 pub use elevation::{Elevation, HandOver, Hosted, Pending};
 pub use process::process_items;

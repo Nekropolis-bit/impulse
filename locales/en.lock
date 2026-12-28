@@ -185,7 +185,6 @@ library-no-trainer ddad5c256b5c7ebb
 library-engine-count 46271a5389e87673
 library-menu 9bd6721d793a6bcf
 library-actions 344679ab6f33cb5c
-library-start-alone 3fb902fd93e1bac5
 library-sort a39d05caf9b8e3c2
 library-sort-played 6a20bf9d5fe09711
 library-played-on 9944dd98179a1bce
@@ -491,6 +490,8 @@ run-attaching 80a951bf39d2cc7d
 run-stopping f75c4d10e0e942fe
 run-stop 17751c2ad2b8a260
 run-launch ca2b16a9272edb34
+run-play f8466146a3b107ac
+run-play-alone a7040996417d063d
 run-attach ba44d9324dc2ed26
 run-start-game e4ea6c9e814ee27b
 run-start-first 0d8cbb1af0b73e5c
@@ -514,6 +515,8 @@ run-elevate-body ef20ea8a42dfa2c7
 run-elevate-restart 6dd92add17851832
 run-restart-title e1ff6e0cb65bfe35
 run-restart-body 4a9cc2990f5e5806
+run-risk-title 987b35ec5f5190e7
+run-risk-body d79707ebab02ad1a
 run-rival-wait 4fde35b1569746ba
 run-rival-close 6bd7e93443ac1f9a
 run-rival-elevated 8c6144d6c99968af

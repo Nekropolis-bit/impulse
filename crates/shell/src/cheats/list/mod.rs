@@ -32,7 +32,7 @@ use super::{
 };
 use crate::{
     library::catalog_failed,
-    run::{ended_callout, run_note},
+    run::{ended_callout, play_note, run_note},
     trainer::outdated,
     ui::{
         assets::Icon,
@@ -56,7 +56,7 @@ impl CheatList {
         // A dock frames the list, which goes edge to edge there: what shows above it keeps off the dock's edges.
         let head = v_flex().gap(gap).when(docked, |head| head.p(gap)).children(ended);
         if let Some(card) = self.placeholder(game, cx) {
-            return column.child(head.child(card));
+            return column.child(head.children(play_note(self.runs.read(cx), &game.id, cx)).child(card));
         }
         let sheet = self.trainers.read(cx).sheet(&game.id);
         let Some((sheet, printed)) = sheet.zip(self.printed.as_ref()).filter(|(sheet, printed)| printed.sheet == sheet.id) else {

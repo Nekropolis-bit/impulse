@@ -79,6 +79,9 @@ pub struct GameProfile {
     /// Off the game list, starred or not; a search still finds it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// Played with no trainer beside the files of an anti-cheat: the user was warned.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub at_own_risk: bool,
     /// Runs that went live.
     pub sessions: u32,
     /// Seconds live: in all runs, and in the last one.
@@ -149,6 +152,7 @@ impl GameProfile {
     pub(super) fn absorb(&mut self, other: GameProfile) {
         self.favorite |= other.favorite;
         self.hidden |= other.hidden;
+        self.at_own_risk |= other.at_own_risk;
         self.sessions += other.sessions;
         self.played += other.played;
         self.played_at = self.played_at.max(other.played_at);

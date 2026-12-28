@@ -1,4 +1,5 @@
-//! Game accounting spans the first successful attach through the last trainer's departure.
+//! Game accounting spans the first successful attach through the last trainer's departure, or the whole play of a game begun
+//! with no trainer.
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -11,14 +12,17 @@ use futures::{FutureExt, channel::mpsc::UnboundedSender};
 use gpui_kit::{App, AppContext as _, Context, Entity, Task};
 use model::{Failure, FailureKind, Live, Session};
 
-use super::{Attached, Clock, Failed, GameEvent, Play, Readout, RunEvent, RunId, Runs, Tracker, cheats, events};
+use super::{Attached, Clock, Failed, GameEvent, Play, Readout, RunEvent, RunId, Runs, Tracker, cheats, events, start::Alone};
 
 pub(super) struct Playing {
     pub id: GameId,
     pub session: GameSession,
     pub clock: Entity<Clock>,
     pub eye: Entity<Tracker>,
-    pub map: RunId,
+    /// The trainer the map follows.
+    pub map: Option<RunId>,
+    /// `None`: it ends with its last trainer.
+    pub alone: Option<Alone>,
 }
 
 pub(super) struct TrainerSession {
@@ -30,8 +34,8 @@ pub(super) struct TrainerSession {
     _events: Task<()>,
 }
 
-fn map_source(current: RunId, live: impl Iterator<Item = (RunId, bool)>) -> Option<RunId> {
-    live.min_by_key(|&(id, tracker)| (!tracker, id != current)).map(|(id, _)| id)
+fn map_source(current: Option<RunId>, live: impl Iterator<Item = (RunId, bool)>) -> Option<RunId> {
+    live.min_by_key(|&(id, tracker)| (!tracker, Some(id) != current)).map(|(id, _)| id)
 }
 
 impl Play {
@@ -69,9 +73,7 @@ impl Runs {
             return self.failed(id, Failure::new(FailureKind::GameExited), cx);
         }
         if let Some(session) = session {
-            let clock = cx.new(|_| Clock::new(session.since));
-            self.playing = Some(Playing { id: game.clone(), session, clock, eye: cx.new(|_| Tracker::eye()), map: id });
-            self.trainers.update(cx, |trainers, cx| trainers.game_opened(&game, cx));
+            self.enter(game.clone(), session, Some(id), None, cx);
         }
         log::info!("trainer is live in {game}");
         let trainer = self.trainer_session(id, sheet, live, cx);
@@ -89,6 +91,12 @@ impl Runs {
         }
         cx.emit(RunEvent::Live);
         cx.notify();
+    }
+
+    pub(super) fn enter(&mut self, id: GameId, session: GameSession, map: Option<RunId>, alone: Option<Alone>, cx: &mut Context<Self>) {
+        self.trainers.update(cx, |trainers, cx| trainers.game_opened(&id, cx));
+        let (clock, eye) = (cx.new(|_| Clock::new(session.since)), cx.new(|_| Tracker::eye()));
+        self.playing = Some(Playing { id, session, clock, eye, map, alone });
     }
 
     fn trainer_session(&self, id: RunId, sheet: SheetId, live: Live, cx: &mut Context<Self>) -> TrainerSession {
@@ -116,9 +124,7 @@ impl Runs {
     fn follow_map(&mut self) {
         let Some(game) = &mut self.playing else { return };
         let live = self.slots.iter().filter_map(|slot| Some((slot.id, slot.live()?.attached.tracker.is_some())));
-        if let Some(next) = map_source(game.map, live) {
-            game.map = next;
-        }
+        game.map = map_source(game.map, live);
     }
 
     fn save(&self, sheet: SheetId, cx: &mut App) {
@@ -151,6 +157,12 @@ impl Runs {
                 let (session, sheet) = (trainer.attached.session.clone(), slot.sheet);
                 self.save(sheet, cx);
                 self.cleanup(id, session, None, cx);
+                // One that ends by itself leaves the play going.
+                if self.live_slots().next().is_none()
+                    && let Some(game) = &mut self.playing
+                {
+                    game.alone = None;
+                }
                 self.departed(cx);
             }
         }
@@ -171,9 +183,17 @@ impl Runs {
     pub fn stop_all(&mut self, cx: &mut Context<Self>) {
         self.resume = None;
         self.failures.clear();
+        let alone = self.playing.as_mut().is_some_and(|game| game.alone.take().is_some()) | self.opening.take().is_some();
         let ids: Vec<_> = self.slots.iter().map(|slot| slot.id).collect();
         for id in ids {
             self.stop(id, cx);
+        }
+        // Else its last trainer has ended it.
+        if alone {
+            if self.playing.is_some() {
+                self.departed(cx);
+            }
+            self.changed(RunEvent::Ended, cx);
         }
     }
 
@@ -196,7 +216,7 @@ impl Runs {
         let slot = self.slots.remove(at);
         if let Some(error) = failure {
             log::warn!("trainer ended: {error}");
-            self.failures.push(Failed { game: slot.game, trainer: Some(slot.held.trainer().clone()), error, may_remain });
+            self.failures.push(Failed { game: slot.game, trainer: slot.held.trainer().cloned(), error, may_remain });
         }
     }
 
@@ -207,8 +227,10 @@ impl Runs {
         cx.notify();
     }
 
-    fn departed(&mut self, cx: &mut Context<Self>) {
-        if self.live_slots().next().is_some() {
+    /// The game is left with its last trainer, or once it exits when it is played with none.
+    pub(super) fn departed(&mut self, cx: &mut Context<Self>) {
+        let goes_on = self.playing.as_ref().is_some_and(|game| game.alone.is_some() && !game.session.has_exited());
+        if goes_on || self.live_slots().next().is_some() {
             return self.follow_map();
         }
         // A pending join must not turn into a new first start.
@@ -247,10 +269,11 @@ mod tests {
     #[test]
     fn the_map_follows_a_capable_attempt_until_it_leaves() {
         let (a, b, c) = (RunId(1), RunId(2), RunId(3));
-        assert_eq!(map_source(a, [(a, false), (b, true)].into_iter()), Some(b));
-        assert_eq!(map_source(b, [(a, true), (b, true), (c, true)].into_iter()), Some(b));
-        assert_eq!(map_source(b, [(a, false), (c, true)].into_iter()), Some(c));
-        assert_eq!(map_source(c, [(a, false)].into_iter()), Some(a));
-        assert_eq!(map_source(a, std::iter::empty()), None);
+        assert_eq!(map_source(Some(a), [(a, false), (b, true)].into_iter()), Some(b));
+        assert_eq!(map_source(Some(b), [(a, true), (b, true), (c, true)].into_iter()), Some(b));
+        assert_eq!(map_source(Some(b), [(a, false), (c, true)].into_iter()), Some(c));
+        assert_eq!(map_source(Some(c), [(a, false)].into_iter()), Some(a));
+        assert_eq!(map_source(None, [(a, false), (b, true)].into_iter()), Some(b), "the first to join a play with none");
+        assert_eq!(map_source(Some(a), std::iter::empty()), None);
     }
 }

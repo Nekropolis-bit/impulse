@@ -10,20 +10,20 @@ use client::{
     run::Stage,
 };
 use gpui_kit::{
-    AnyElement, App, Div, Entity, IntoElement, SharedString, Stateful,
+    AnyElement, App, Context, Div, Entity, IntoElement, SharedString, Stateful, Window,
     component::{h_flex, v_flex},
     div,
     prelude::*,
     px, relative,
 };
-use i18n::Arg;
+use i18n::{Arg, Key};
 use model::FailureKind;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Callout, Press, Size, Variant, callout, capped, icon, panel, pressable, pressable_on_media, styled, text},
 };
 
-use super::{Blocked, RunId, Runs, State, start::process_menu};
+use super::{Blocked, RunId, Runs, Solo, State, start::process_menu};
 use crate::{
     trainer::Trainers,
     ui::{
@@ -63,8 +63,8 @@ fn rival_name(game: &GameId, runs: &Runs, cx: &App) -> SharedString {
     runs.selected_id(game, cx).and_then(|id| runs.rival(id)).map(|rival| texts::text(cx, &rival.name)).unwrap_or_default()
 }
 
-/// LAUNCH + ATTACH (through `Ask`), the run's stage, or STOP; `covered`: it lies over art, so STOP
-/// takes the page's color under its outline.
+/// LAUNCH + ATTACH (through `Ask`), PLAY for a game with no trainer, the run's stage, or STOP; `covered`: it lies over art,
+/// so STOP takes the page's color under its outline.
 pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: bool, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
     let run = runs.read(cx);
@@ -76,13 +76,22 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
     let joining = run.live_game() == Some(&game.id);
     let user_starts = joining || run.user_starts(&game.id, cx);
     let launchable = matches!(blocked, None | Some(Blocked::NotRunning | Blocked::Incompatible | Blocked::MustStartFirst));
+    let solo = run.solo(&game.id);
+    let opening = match solo {
+        Some(Solo::Opening(stage)) => Some(label(stage, &game.id, run, cx)),
+        _ => None,
+    };
     let offer_start = user_starts && !joining && launchable && run.starts(game) && !matches!(run.seen(&game.id), Some(Some(_)));
     h_flex()
         .gap(tk.u(2.))
-        .children(busy(run, &game.id, cx).map(|stage| text(Text::Label, stage, cx).text_color(tk.color.accent.ink)))
+        .children(busy(run, &game.id, cx).or(opening).map(|stage| text(Text::Label, stage, cx).text_color(tk.color.accent.ink)))
         .children(rival.map(|attempt| close_rival_button(runs, &game.id, attempt, covered, cx)))
         .children(attempt.map(|attempt| stop_button(runs, attempt, stop, covered, cx)))
+        .children(solo.map(|solo| leave_button(runs, &game.id, solo, covered, cx)))
         .children(process_menu(runs, game, covered, cx))
+        .when(!game.trained() && run.plays_alone(game), |bar| {
+            bar.child(primary_button((key::RUN_PLAY, true, false), runs, ask, game, Ask::play_alone, cx))
+        })
         .when(offer_start, |bar| bar.child(start_game_button(runs, &game.id, covered, cx)))
         .when(launchable, |bar| {
             let face = launch_button(runs, ask, game, user_starts, blocked.is_some(), cx);
@@ -113,13 +122,51 @@ fn close_rival_button(runs: &Entity<Runs>, game: &GameId, attempt: RunId, covere
 
 fn stop_button(runs: &Entity<Runs>, attempt: RunId, caption: SharedString, covered: bool, cx: &App) -> impl IntoElement + use<> {
     let runs = runs.clone();
-    pressable_on_media(covered, "stop", caption.clone(), Variant::Outline, Role::Accent, Size::Lg, cx)
-        .on_press(move |_, _, cx| {
-            if is_shown(&runs, attempt, cx) {
-                runs.update(cx, |runs, cx| runs.stop(attempt, cx));
+    stop_face("stop", caption, covered, cx).on_press(move |_, _, cx| {
+        if is_shown(&runs, attempt, cx) {
+            runs.update(cx, |runs, cx| runs.stop(attempt, cx));
+        }
+    })
+}
+
+/// STOP of a play with no trainer: the game goes on by itself.
+fn leave_button(runs: &Entity<Runs>, game: &GameId, solo: Solo, covered: bool, cx: &App) -> impl IntoElement + use<> {
+    let caption = t(cx, if solo == Solo::Playing { key::RUN_STOP } else { key::RUN_ASK_CANCEL });
+    let (runs, game) = (runs.clone(), game.clone());
+    stop_face("leave", caption, covered, cx).on_press(move |_, _, cx| {
+        runs.update(cx, |runs, cx| {
+            if runs.solo(&game).is_some() {
+                runs.stop_all(cx);
             }
         })
+    })
+}
+
+fn stop_face(id: &'static str, caption: SharedString, covered: bool, cx: &App) -> Stateful<Div> {
+    pressable_on_media(covered, id, caption.clone(), Variant::Outline, Role::Accent, Size::Lg, cx)
         .child(div().size(px(9.)).flex_none().bg(tokens(cx).color.accent.base))
+        .child(caption)
+}
+
+/// `starts`: it starts the game, not only attaches.
+fn primary_button(
+    (caption, starts, blocked): (Key, bool, bool),
+    runs: &Entity<Runs>,
+    ask: &Entity<Ask>,
+    game: &Game,
+    act: impl Fn(&mut Ask, &GameId, &mut Window, &mut Context<Ask>) + 'static,
+    cx: &App,
+) -> Stateful<Div> {
+    let tk = tokens(cx);
+    let caption = t(cx, caption);
+    let (runs, ask, drawn) = (runs.clone(), ask.clone(), runs.read(cx).request(&game.id, cx));
+    pressable("launch", caption.clone(), Variant::Solid, Role::Accent, Size::Lg, cx)
+        .on_press_unless(blocked, move |_, window, cx| {
+            if let Some(drawn) = drawn.as_ref().filter(|drawn| drawn.holds(runs.read(cx), cx)) {
+                ask.update(cx, |ask, cx| act(ask, &drawn.game, window, cx));
+            }
+        })
+        .when(starts, |face| face.pl(tk.u(4.)).gap(tk.u(3.)).child(icon(Icon::Play.path(), 13., tk.color.accent.fg)))
         .child(caption)
 }
 
@@ -139,17 +186,9 @@ fn start_game_button(runs: &Entity<Runs>, game: &GameId, covered: bool, cx: &App
 
 /// `user_starts`: the game is the user's to start, or runs already: the button only attaches.
 fn launch_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, user_starts: bool, blocked: bool, cx: &App) -> Stateful<Div> {
-    let tk = tokens(cx);
-    let caption = t(cx, if user_starts { key::RUN_ATTACH } else { key::RUN_LAUNCH });
-    let (runs, ask, support, drawn) = (runs.clone(), ask.clone(), game.support, runs.read(cx).request(&game.id, cx));
-    pressable("launch", caption.clone(), Variant::Solid, Role::Accent, Size::Lg, cx)
-        .on_press_unless(blocked, move |_, window, cx| {
-            if let Some(drawn) = drawn.as_ref().filter(|drawn| drawn.holds(runs.read(cx), cx)) {
-                ask.update(cx, |ask, cx| ask.launch(drawn.game.clone(), support, window, cx));
-            }
-        })
-        .when(!user_starts, |face| face.pl(tk.u(4.)).gap(tk.u(3.)).child(icon(Icon::Play.path(), 13., tk.color.accent.fg)))
-        .child(caption)
+    let (caption, support) = (if user_starts { key::RUN_ATTACH } else { key::RUN_LAUNCH }, game.support);
+    let launch = move |ask: &mut Ask, id: &GameId, window: &mut Window, cx: &mut Context<Ask>| ask.launch(id.clone(), support, window, cx);
+    primary_button((caption, !user_starts, blocked), runs, ask, game, launch, cx)
 }
 
 /// The live run's clock, or the last run's time, over the active count and `scope`, the hotkeys' switch.
@@ -170,8 +209,11 @@ pub fn session_panel(runs: &Runs, trainers: &Trainers, game: &Game, scope: AnyEl
         .child(text(Text::Code, active, cx).text_color(if running { tk.color.accent.ink } else { tk.color.text_4 }))
         .child(text(Text::Code, format!("/ {total}"), cx).text_color(tk.color.text_4));
     let clock = || {
-        let face =
-            styled(div(), Text::Figure, tk).line_height(relative(1.15)).text_color(if running { tk.color.text_1 } else { tk.color.text_4 });
+        let face = styled(div(), Text::Figure, tk).line_height(relative(1.15)).text_color(if live.is_some() {
+            tk.color.text_1
+        } else {
+            tk.color.text_4
+        });
         match live {
             Some(clock) => face.child(clock.clone()),
             None => face.child(print(Duration::from_secs(last))),
@@ -203,7 +245,9 @@ pub fn run_note(runs: &Runs, game: &GameId, cx: &App) -> Option<Div> {
     }
     match (runs.state(game, cx), runs.seen(game)) {
         (State::Failed(error), _) if runs.ended_by_itself(game, cx).is_some() => Some(dotted(why(cx, error), tk.color.danger.ink)),
-        (State::Failed(error), _) if error.kind != FailureKind::ExternalLaunch => Some(line(why(cx, error), tk.color.warning.ink)),
+        (State::Failed(error), _) if error.kind != FailureKind::ExternalLaunch || !runs.user_starts(game, cx) => {
+            Some(line(why(cx, error), tk.color.warning.ink))
+        }
         (_, Some(Some(process))) => {
             let exe = process.path.file_name().unwrap_or_default().to_string_lossy();
             Some(dotted(tf(cx, key::RUN_RUNNING, &[("exe", Arg::Str(&exe))]), tk.color.success.ink))
@@ -214,6 +258,14 @@ pub fn run_note(runs: &Runs, game: &GameId, cx: &App) -> Option<Div> {
             Some(line(t(cx, first), tk.color.text_2))
         }
         _ => Some(line(t(cx, key::RUN_IDLE), tk.color.text_3)),
+    }
+}
+
+/// Why a game with no trainer is not played.
+pub fn play_note(runs: &Runs, game: &GameId, cx: &App) -> Option<Div> {
+    match runs.state(game, cx) {
+        State::Failed(error) => Some(text(Text::Meta, why(cx, error), cx).text_color(tokens(cx).color.warning.ink)),
+        _ => None,
     }
 }
 

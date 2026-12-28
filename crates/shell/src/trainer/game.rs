@@ -47,6 +47,12 @@ impl Trainers {
         self.changed(game, cx);
     }
 
+    /// The user was warned of its anti-cheat and plays on.
+    pub fn accept_risk(&mut self, game: &GameId, cx: &mut Context<Self>) {
+        self.profiles.edit_game(game, |profile| profile.at_own_risk = true);
+        cx.notify();
+    }
+
     /// The game's own hotkeys switch; `None`: the app's.
     pub fn set_hotkeys(&mut self, game: &GameId, on: Option<bool>, cx: &mut Context<Self>) {
         self.profiles.edit_game(game, |profile| profile.hotkeys = on);

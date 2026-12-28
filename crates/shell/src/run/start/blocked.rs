@@ -66,6 +66,9 @@ impl Runs {
             Denied::Incompatible => Blocked::Incompatible,
             Denied::MustStartFirst => Blocked::MustStartFirst,
         })?;
+        if sheet.plan.launch == Launch::Required && self.playing.is_some() {
+            return Err(Blocked::MustStartFirst);
+        }
         if self.seen(&game.id) == Some(None) {
             return Err(Blocked::NotRunning);
         }

@@ -132,6 +132,11 @@ impl Game {
         }
     }
 
+    /// An engine's tab chosen with no trainer has none, whatever another engine offers.
+    pub fn trained(&self) -> bool {
+        self.offer().is_some() && self.support != Support::NoTrainer
+    }
+
     /// Whether the source of the trainer in use gave it up.
     pub fn retired(&self) -> bool {
         self.offer().is_some_and(|offer| offer.retired)

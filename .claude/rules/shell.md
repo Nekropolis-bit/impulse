@@ -15,7 +15,7 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - A caption is `t(cx, key::X)`. A kept text follows a language change; a new `Texts` in the same language reloads nothing.
 - Sources come only through `Arc<Registry>`, in `content_locale(cx)`: `Cached(Some)` shows at once, `Fresh(Err)` never empties a copy, a failure shows as `why`.
 - Cheat values go one way: `Runs` → `Trainers`, one ordered writer per trainer. A row belongs to a sheet copy, a live command and its answer to an attempt. A tab selects a view, never a command target for a hidden trainer.
-- Input and the overlay follow the game, not trainer progress. The game session ends on process exit or when its last trainer leaves. STOP saves before reset and holds the install and engines through cleanup.
+- Input and the overlay follow the game, not trainer progress. The game session ends on process exit, on STOP, or when its last trainer leaves; one played with no trainer (`Playing::alone`) goes on when a trainer that joined it ends by itself. STOP saves before reset and holds the install and engines through cleanup.
 - A hook handler only forwards to a channel: no GPUI call, no lock. `Hotkeys` owns every key, the app's and the trainers', and never names the overlay: `Layer` reads the app's on `GlobalsChanged`.
 - Two hotkeys that fire on one press are a clash shown on both caps, never refused: `model::Trigger::co_fires` is the one test, the same the matcher acts on.
 - A cheat's key hidden from the game (`Bound::hide`) is hidden only while the live game is in front, judged as it fires: another app in front still gets it.

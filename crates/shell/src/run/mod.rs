@@ -20,11 +20,11 @@ use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use model::{EngineId, Failure, Map, Places, Process, Ref, Rival, Session};
 pub use readout::{ReadLease, ReadingsChanged, Readout};
 use session::{Playing, TrainerSession};
-pub use start::{Blocked, Elevation, HandOver, Hosted, Pending, process_items};
-use start::{Programs, Resume, Seen};
+pub use start::{Blocked, Elevation, HandOver, Hosted, Pending, Solo, process_items};
+use start::{Opening, Programs, Resume, Seen};
 pub use tracker::{Fix, Lease, Tracked, Tracker, Turned};
 use view::Clock;
-pub use view::{Ask, AskClosed, busy, ended_callout, run_button, run_note, session_panel};
+pub use view::{Ask, AskClosed, busy, ended_callout, play_note, run_button, run_note, session_panel};
 
 use crate::{
     library::{Library, LibraryEvent},
@@ -162,7 +162,7 @@ impl Slot {
 
 struct Failed {
     game: GameId,
-    // A refresh replaces the sheet, not the trainer whose mods may still be on.
+    // A refresh replaces the sheet, not the trainer whose mods may still be on. `None`: a play with no trainer.
     trainer: Option<Ref>,
     error: Failure,
     may_remain: bool,
@@ -173,6 +173,8 @@ pub struct Runs {
     trainers: Entity<Trainers>,
     engines: Arc<Engines>,
     holds: Holds,
+    /// Never beside `playing` or a slot.
+    opening: Option<Opening>,
     playing: Option<Playing>,
     slots: Vec<Slot>,
     failures: Vec<Failed>,
@@ -229,6 +231,7 @@ impl Runs {
             trainers,
             engines,
             holds,
+            opening: None,
             playing: None,
             slots: Vec::new(),
             failures: Vec::new(),
@@ -269,7 +272,7 @@ impl Runs {
 
     pub fn live_run(&self) -> Option<(&GameId, Run)> {
         let game = self.playing.as_ref()?;
-        let trainer = self.trainer(game.map).map(|trainer| trainer.attached.clone());
+        let trainer = game.map.and_then(|id| self.trainer(id)).map(|trainer| trainer.attached.clone());
         Some((&game.id, Run { eye: game.eye.clone(), trainer }))
     }
 
@@ -319,7 +322,7 @@ impl Runs {
     }
 
     pub fn is_active(&self) -> bool {
-        self.handing_over || !self.slots.is_empty()
+        self.handing_over || self.opening.is_some() || self.playing.is_some() || !self.slots.is_empty()
     }
 
     pub fn is_stopping(&self) -> bool {
@@ -327,11 +330,13 @@ impl Runs {
     }
 
     pub fn waiting(&self) -> Option<&GameId> {
-        self.slots.iter().find(|slot| matches!(slot.play, Play::Busy { .. })).map(|slot| &slot.game)
+        let busy = self.slots.iter().find(|slot| matches!(slot.play, Play::Busy { .. })).map(|slot| &slot.game);
+        busy.or_else(|| self.opening.as_ref().map(|opening| &opening.game))
     }
 
     pub fn game(&self) -> Option<&GameId> {
-        self.slots.first().map(|slot| &slot.game)
+        let opening = self.opening.as_ref().map(|opening| &opening.game);
+        self.slots.first().map(|slot| &slot.game).or(opening).or(self.live_game())
     }
 
     pub fn holds(&self, game: &GameId) -> bool {
@@ -343,7 +348,7 @@ impl Runs {
     }
 
     pub fn needs_warning(&self) -> bool {
-        self.playing.is_some() && !self.warned
+        self.playing.is_some() && !self.slots.is_empty() && !self.warned
     }
 
     pub fn acknowledge(&mut self) {
@@ -352,7 +357,7 @@ impl Runs {
 
     fn failure(&self, game: &GameId, cx: &App) -> Option<&Failed> {
         let trainer = self.library.read(cx).game(game)?.stamp.trainer.as_ref();
-        self.failures.iter().find(|failed| failed.game == *game && failed.trainer.as_ref() == trainer)
+        self.failures.iter().find(|failed| failed.game == *game && (failed.trainer.is_none() || failed.trainer.as_ref() == trainer))
     }
 
     pub fn ended_by_itself(&self, game: &GameId, cx: &App) -> Option<&Failure> {
