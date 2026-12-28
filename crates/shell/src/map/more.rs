@@ -8,10 +8,12 @@ use gpui_kit::{
         input::{InputEvent, InputState},
         v_flex,
     },
+    div,
     prelude::*,
     px,
 };
 use i18n::{Arg, Key};
+use model::Ref;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Press, Size, Variant, anchor, caption, icon, keycap, menu_control, pressable, rule, text, text_field},
@@ -29,6 +31,8 @@ use crate::{
     ui::{
         anchor,
         assets::Icon,
+        dialog::ask,
+        input::{form_input, trimmed},
         key,
         menu::menu_title,
         redraw_on,
@@ -57,6 +61,9 @@ pub struct More {
     docked: bool,
     // Whose menu it is.
     stage: WeakEntity<Stage>,
+    // The name of a map of the user's own, and which it is.
+    name: Entity<InputState>,
+    named: Option<Ref>,
 }
 
 impl EventEmitter<MapEvent> for More {}
@@ -67,6 +74,14 @@ impl More {
         let lift = cx.new(|cx| InputState::new(window, cx).default_value(board.read(cx).lift().to_string()));
         cx.subscribe_in(&lift, window, Self::lift_event).detach();
         cx.observe_in(&board, window, Self::board_changed).detach();
+        let (name, renamed) = form_input(key::MAP_OWN_RENAME, Self::keep_name, window, cx);
+        renamed.detach();
+        cx.subscribe(&name, |more, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Blur) {
+                more.rename(cx);
+            }
+        })
+        .detach();
         cx.subscribe(&board, Self::board_event).detach();
         // IMPORT FROM waits while an import is on its way.
         redraw_on(&[&maps], cx);
@@ -80,7 +95,47 @@ impl More {
             pins: false,
             docked: false,
             stage: WeakEntity::new_invalid(),
+            name,
+            named: None,
         }
+    }
+
+    fn keep_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.rename(cx);
+        window.focus(&self.fallback, cx);
+    }
+
+    /// Of the map the field was filled for: another tab may be open by now.
+    fn rename(&self, cx: &mut Context<Self>) {
+        if let (Some(map), Some(name)) = (&self.named, trimmed(&self.name, cx)) {
+            self.maps.update(cx, |maps, cx| maps.rename_own(map, &name, cx));
+        }
+    }
+
+    fn show_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let own = self.maps.read(cx).chosen_own().cloned();
+        let id = own.as_ref().map(|offer| offer.id.clone());
+        if self.named != id {
+            self.named = id;
+            let name = own.map_or_else(String::new, |offer| offer.name);
+            self.name.update(cx, |field, cx| field.set_value(name, window, cx));
+        }
+    }
+
+    /// The name of a map of the user's own, and DELETE.
+    fn own(&self, cx: &Context<Self>) -> Div {
+        let tk = tokens(cx);
+        let delete = self.item("map-own-delete", t(cx, key::MAP_OWN_DELETE), cx).on_press(cx.listener(|more, _, window, cx| {
+            let Some(offer) = more.maps.read(cx).chosen_own().cloned() else { return };
+            more.close(window, cx);
+            let maps = more.maps.clone();
+            let delete = move |_: &mut Window, cx: &mut App| maps.update(cx, |maps, cx| maps.delete_own(&offer.id, cx));
+            ask((key::MAP_OWN_DELETE_TITLE, key::MAP_OWN_DELETE_ASK, key::MAP_DELETE), &offer.name, delete, window, cx);
+        }));
+        v_flex()
+            .child(menu_title(key::MAP_OWN_RENAME, cx))
+            .child(div().px(tk.u(2.5)).py(tk.u(1.)).child(text_field(&self.name, t(cx, key::MAP_OWN_RENAME))))
+            .child(delete)
     }
 
     fn lift_event(&mut self, _: &Entity<InputState>, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -96,6 +151,7 @@ impl More {
         if !self.lift.focus_handle(cx).is_focused(window) {
             self.show_lift(window, cx);
         }
+        self.show_name(window, cx);
         cx.notify();
     }
 
@@ -267,7 +323,9 @@ impl Render for More {
         let refresh = self
             .item("map-refresh", t(cx, key::MAP_REFRESH), cx)
             .on_press(cx.listener(|more, _, _, cx| more.maps.update(cx, |maps, cx| maps.refresh(cx))));
+        let own = self.maps.read(cx).chosen_own().is_some();
         v_flex()
+            .when(own, |menu| menu.child(self.own(cx)).child(rule(cx)))
             .when(tracks, |menu| menu.child(self.pins(board, cx)).child(rule(cx)))
             .when(lifts, |menu| menu.child(self.lift_row(cx)))
             .child(menu_title(key::MAP_KEYS_MAP, cx))
@@ -275,7 +333,7 @@ impl Render for More {
             .child(rule(cx))
             .child(self.data(up, cx))
             .child(rule(cx))
-            .child(refresh)
+            .when(!own, |menu| menu.child(refresh))
             .when(!self.docked, |menu| menu.child(self.tour(up, cx)))
     }
 }

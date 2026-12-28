@@ -28,6 +28,7 @@ fn fixture(count: usize) -> (Map, Board) {
         regions: vec![],
         labels: vec![],
         frame: None,
+        places: model::Places::Trainer,
         teleport: false,
         unfinished: false,
     };

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use gpui_kit::{ImageId, RenderImage, SharedString};
 use rustc_hash::FxHashMap as HashMap;
 
-pub(super) const SIZE: (u32, u32) = (1024, 2048);
+const HEIGHT: u32 = 2048;
 /// The game's sampler reaches a pixel beyond a part.
 const GAP: u32 = 1;
 
@@ -24,6 +24,7 @@ pub(super) struct Part {
 }
 
 pub(super) struct Atlas {
+    pub size: (u32, u32),
     bgra: Vec<u8>,
     parts: HashMap<Key, Option<Part>>,
     // The next part's place in the row under way, and the row's height.
@@ -34,14 +35,18 @@ pub(super) struct Atlas {
     pub full: bool,
 }
 
-impl Default for Atlas {
-    fn default() -> Self {
-        let bgra = vec![0; (SIZE.0 * SIZE.1 * 4) as usize];
-        Self { bgra, parts: HashMap::default(), at: (GAP, GAP), tall: 0, changed: false, full: false }
-    }
-}
-
 impl Atlas {
+    /// Room for a hundred pins drawn `scale` times their size.
+    pub fn new(scale: f32) -> Self {
+        let size = (if scale > 1.5 { 2048 } else { 1024 }, HEIGHT);
+        let bgra = vec![0; (size.0 * size.1 * 4) as usize];
+        Self { size, bgra, parts: HashMap::default(), at: (GAP, GAP), tall: 0, changed: false, full: false }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.parts.is_empty()
+    }
+
     pub fn part(&mut self, key: Key, image: impl FnOnce() -> Option<Arc<RenderImage>>) -> Option<Part> {
         if let Some(part) = self.parts.get(&key) {
             return *part;
@@ -58,16 +63,16 @@ impl Atlas {
 
     fn put(&mut self, image: &RenderImage) -> Option<Part> {
         let (width, height) = (image.size(0).width.0 as u32, image.size(0).height.0 as u32);
-        if self.at.0 + width + GAP > SIZE.0 {
+        if self.at.0 + width + GAP > self.size.0 {
             (self.at, self.tall) = ((GAP, self.at.1 + self.tall + GAP), 0);
         }
         let (left, top) = self.at;
-        if left + width + GAP > SIZE.0 || top + height + GAP > SIZE.1 {
+        if left + width + GAP > self.size.0 || top + height + GAP > self.size.1 {
             self.full = true;
             return None;
         }
         for (row, line) in image.as_bytes(0)?.chunks_exact(width as usize * 4).enumerate() {
-            let from = ((top as usize + row) * SIZE.0 as usize + left as usize) * 4;
+            let from = ((top as usize + row) * self.size.0 as usize + left as usize) * 4;
             for (to, texel) in self.bgra[from..].as_chunks_mut::<4>().0.iter_mut().zip(line.as_chunks::<4>().0) {
                 *to = premultiplied(*texel);
             }
@@ -94,13 +99,13 @@ mod tests {
 
     #[test]
     fn parts_never_touch_and_keep_their_place() {
-        let mut atlas = Atlas::default();
+        let mut atlas = Atlas::new(1.);
         let mut put = |digit, width| atlas.part(Key::Digit(digit), || Some(image(width, 20, [255, 100, 0, 51])));
         let parts = [put('a', 600), put('b', 600), put('c', 300)].map(Option::unwrap);
         assert_eq!(parts.map(|part| part.corner), [[1, 1], [1, 22], [602, 22]]);
         assert_eq!(put('a', 7).unwrap().corner, [1, 1], "made once");
         let bgra = atlas.fresh().unwrap();
-        let texel = |x: usize, y: usize| &bgra[(y * SIZE.0 as usize + x) * 4..][..4];
+        let texel = |x: usize, y: usize| &bgra[(y * 1024 + x) * 4..][..4];
         assert_eq!((texel(1, 1), texel(600, 20)), (&[51, 20, 0, 51][..], &[51, 20, 0, 51][..]));
         assert!([(0, 1), (601, 1), (1, 21), (601, 30)].into_iter().all(|(x, y)| texel(x, y) == [0; 4]));
         assert!(atlas.fresh().is_none());
@@ -108,7 +113,7 @@ mod tests {
 
     #[test]
     fn what_has_no_room_is_told() {
-        let mut atlas = Atlas::default();
+        let mut atlas = Atlas::new(1.);
         assert!(atlas.part(Key::End, || Some(image(1000, 2000, [0; 4]))).is_some() && !atlas.full);
         assert!(atlas.part(Key::Digit('1'), || Some(image(100, 100, [0; 4]))).is_none() && atlas.full);
     }

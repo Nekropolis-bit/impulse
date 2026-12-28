@@ -60,7 +60,7 @@ pub use markers::Images;
 pub use minimap::Minimap;
 use more::More;
 use packs::CompareBar;
-pub use panel::{map_panel, paneled};
+pub use panel::{map_panel, unmapped};
 pub use pictures::{KeptPictures, faint, fill, picture};
 use screen::MapScreen;
 use sidebar::Sidebar;
@@ -230,7 +230,12 @@ impl MapView {
                 };
                 say(note, window, cx);
             }
-            MapsEvent::PinWithShot | MapsEvent::Teleported { .. } | MapsEvent::Found(_) | MapsEvent::Pinned { .. } | MapsEvent::Edited => {}
+            MapsEvent::PinWithShot
+            | MapsEvent::Teleported { .. }
+            | MapsEvent::Found(_)
+            | MapsEvent::Pinned { .. }
+            | MapsEvent::Unplaced
+            | MapsEvent::Edited => {}
         }
     }
 

@@ -2,6 +2,7 @@
 
 mod buffer;
 mod compare;
+mod grid;
 mod ground;
 mod label;
 mod marker;
@@ -42,6 +43,8 @@ use crate::{
 
 const PLAYER: f32 = 34.;
 pub(super) const CONE: f32 = 96.;
+// Metres across the view of a grid as it opens.
+const HOME: f64 = 400.;
 // The way the player last went, while they stand.
 const STALE: f32 = 0.4;
 // Place names come at each map's own sizes, kept readable: off the type scale.
@@ -95,7 +98,10 @@ impl Stage {
         }
 
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            self.paint_tiles(pyramid, &camera, &end, window, cx);
+            match pyramid.template {
+                Some(_) => self.paint_tiles(pyramid, &camera, &end, window, cx),
+                None => self.paint_grid(&map, &camera, window),
+            }
             let zoom = camera.zoom(self.tile);
             self.paint_regions(&map, prefs, &camera, zoom, window);
             // The minimap of a tracked pin shows it alone.
@@ -365,11 +371,15 @@ pub(super) fn off_stage((x, y): Pixel, area: Pixel) -> bool {
     x < -SIZE.0 || y < -GROUP_RADIUS || x > area.0 + SIZE.0 || y > area.1 + SIZE.1 * Look::Selected.scale()
 }
 
-/// What the tiles cover, else the pins, whole with room around them; the middle of the plane for a map without either.
+/// What the tiles cover, else the pins, whole with room around them; the middle of the plane for a map without either,
+/// close by on a grid: the player began there.
 fn home(map: &Map, pyramid: &Tiles, area: Pixel, spans: &RangeInclusive<f64>) -> Camera {
     match pyramid.bounds.map(|[low, high]| (low, high)).or_else(|| extent(map.pins.iter().map(|pin| pin.at))) {
         Some((low, high)) => Camera::fit(low, high, (area.0 * 0.9, area.1 * 0.9), spans),
-        None => Camera::new(Point { x: 0.5, y: 0.5 }, spans.start() * 2., 0.),
+        None => {
+            let span = if pyramid.template.is_some() { spans.start() * 2. } else { area.0 / grid::metres(map, HOME) };
+            Camera::new(Point { x: 0.5, y: 0.5 }, span, 0.)
+        }
     }
 }
 

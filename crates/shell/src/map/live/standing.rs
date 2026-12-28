@@ -6,8 +6,8 @@ use client::map::{
     route,
     world::{Settings, closest},
 };
-use gpui_kit::{App, RenderImage, SharedString};
-use model::{Frame, Map, Ref};
+use gpui_kit::{App, Entity, RenderImage, SharedString};
+use model::{Frame, Map};
 
 use super::LiveMap;
 use crate::{
@@ -15,12 +15,12 @@ use crate::{
         board::{Place, plane},
         markers::{Images, Look, Marker, MarkerPalette, TIP, appearance},
     },
-    run::Fix,
+    run::{Fix, Tracker},
 };
 
 pub struct Standing {
     pub name: SharedString,
-    /// In the trainer's coordinates; at the player's height when the map does not tell its own.
+    /// In the coordinates of the map's places; at the player's height when the map does not tell its own.
     pub at: [f64; 3],
     /// Along the ground, in metres.
     pub distance: f64,
@@ -30,10 +30,11 @@ pub struct Standing {
 }
 
 impl LiveMap {
-    /// The map and how it lies in the game, while it can place the player.
-    pub fn placing<'a>(&self, cx: &'a App) -> Option<(&'a Ref, &'a Frame)> {
+    /// How the map lies in the game, once that is known, and who tells where the player is on it.
+    pub fn placing<'a>(&self, cx: &'a App) -> Option<(Option<&'a Frame>, &'a Entity<Tracker>)> {
         let board = self.board.read(cx);
-        board.id().zip(board.map.ready()?.frame.as_ref())
+        let map = board.map.ready().filter(|map| map.finds_player())?;
+        Some((map.frame.as_ref(), board.tracker()?))
     }
 
     /// The map's copy: the icons of a fresher one may be others.
@@ -52,7 +53,7 @@ impl LiveMap {
         let mine = marks.order(None).filter(|pin| stands(pin.position)).map(|pin| (plane(pin.at), Place::Mine(pin.id.clone())));
         // `order` gives only those that show.
         let shows = |place: &Place| Some(place) != routed.as_ref() && !matches!(place, Place::Map(index) if !listing.shows(*index));
-        let around = closest(frame.to_map(here), settings.reach(frame), pins.chain(mine), shows);
+        let around = closest(frame.to_map(here), settings.reach(frame), settings.most.into(), pins.chain(mine), shows);
         let palette = MarkerPalette::of(cx);
         let stand = |place: &Place| {
             let to = board.locate(place)?;

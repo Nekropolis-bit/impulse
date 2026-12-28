@@ -73,6 +73,7 @@ entries! {
     drive: "drive.dat",
     remote_devices: "remote.json",
     map_links: "map-links.json",
+    own_maps: "own-maps.json",
     // Older builds' trainer links, taken over once by `selection`.
     trainer_links: "trainer-links.json",
     selection: "selection.json",

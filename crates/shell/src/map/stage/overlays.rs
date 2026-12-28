@@ -222,6 +222,15 @@ impl Stage {
     }
 
     /// Where the player is, and what went wrong last.
+    /// Over a map of the user's own that has no place in the game yet: what it waits for.
+    pub(super) fn begins(&self, map: &Map, cx: &App) -> Option<Div> {
+        let tk = tokens(cx);
+        let words = || text(Text::Hint, t(cx, key::MAP_OWN_WAITS), cx).text_center().text_color(tk.color.text_2);
+        let card = || floating(cx).occlude().max_w(px(CHIP_WIDTH)).px(tk.u(3.)).py(tk.u(2.)).child(words());
+        let waits = map.finds_player() && map.frame.is_none();
+        waits.then(|| div().absolute().top(px(MARGIN)).left_0().right_0().flex().justify_center().child(card()))
+    }
+
     pub(super) fn readout(&self, board: &Board, cx: &App) -> impl IntoElement {
         let tk = tokens(cx);
         let chip = |role: Text, content: SharedString, ink: Hsla, edge: Hsla| {

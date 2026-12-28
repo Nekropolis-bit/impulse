@@ -24,6 +24,11 @@ impl Board {
         self.asked() == Some((&offer.id, locale, offer.revision.as_deref()))
     }
 
+    /// `offer`'s map shows, and no load of it is on its way.
+    pub fn settled_on(&self, offer: &MapOffer, locale: &Locale) -> bool {
+        self.requested(offer, locale) && self.settled && self.map.ready().is_some()
+    }
+
     pub fn loaded(&self, offer: &MapOffer, locale: &Locale) -> Option<Shared> {
         if !self.requested(offer, locale) {
             return None;

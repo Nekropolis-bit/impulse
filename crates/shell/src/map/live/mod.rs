@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use super::board::{Board, BoardEvent, Pinned, show};
 use crate::{
     Load,
-    run::{Run, Tracked, Tracker},
+    run::{Run, Tracked},
     ui::text::content_locale,
 };
 pub use nearby::{Face, Nearby, Picture};
@@ -42,7 +42,7 @@ pub struct Tracking {
     pub course: Option<Course>,
 }
 
-/// A live run whose trainer can place the player, with its game's maps.
+/// A live run and the maps that may place its player, the user's choice first.
 pub struct LiveRun {
     pub offers: Vec<MapOffer>,
     pub run: Run,
@@ -72,14 +72,13 @@ pub struct LiveMap {
     pub(super) tile_dir: PathBuf,
     kept: Stored<Kept>,
     offers: Vec<MapOffer>,
-    // The run's tracker.
-    following: Option<EntityId>,
     // The tracked pin's map: the one the live map holds first, so the HUD can read the way to it.
     prefer: Option<Ref>,
-    // The trainer tells where the player is now: not in menus and loading screens.
+    // The player's place on the map is known now: not in menus and loading screens.
     placed: bool,
     zoom: f64,
-    _tracked: Option<Subscription>,
+    // The map's tracker.
+    _tracked: Option<(EntityId, Subscription)>,
     _load: Task<()>,
     _save: Task<()>,
 }
@@ -105,6 +104,7 @@ impl LiveMap {
         cx.subscribe(&board, |live, board, event: &BoardEvent, cx| match event {
             BoardEvent::Installed { .. } => {
                 share(&board, &live.big, cx);
+                live.track(cx);
                 // The HUD may show it now, with the big board's state of the same map.
                 live.adopt(cx);
                 cx.notify();
@@ -125,7 +125,6 @@ impl LiveMap {
             tile_dir,
             kept,
             offers: Vec::new(),
-            following: None,
             prefer: None,
             placed: false,
             zoom,
@@ -137,7 +136,7 @@ impl LiveMap {
 
     /// The map is up and can place the player.
     pub fn ready(&self, cx: &App) -> bool {
-        matches!(&self.board.read(cx).map, Load::Ready(map) if map.frame.is_some())
+        matches!(&self.board.read(cx).map, Load::Ready(map) if map.finds_player())
     }
 
     /// Known only while some map follows the player.
@@ -153,10 +152,10 @@ impl LiveMap {
     pub(super) fn set_run(&mut self, run: Option<LiveRun>, cx: &mut Context<Self>) {
         let Some(LiveRun { offers, run }) = run else {
             // No run followed, none to follow: an unrelated event leaves the board as it is.
-            if self.following.is_none() && self.offers.is_empty() {
+            if !self.board.read(cx).running() && self.offers.is_empty() {
                 return;
             }
-            (self.offers, self.following, self.placed, self._tracked, self._load) = (Vec::new(), None, false, None, Task::ready(()));
+            (self.offers, self.placed, self._tracked, self._load) = (Vec::new(), false, None, Task::ready(()));
             self.nearby.update(cx, |nearby, cx| nearby.dismiss(cx));
             self.board.update(cx, |board, cx| {
                 board.forget();
@@ -164,19 +163,10 @@ impl LiveMap {
             });
             return cx.notify();
         };
-        // Asked again for the run it follows: nothing changes.
-        let tracker = run.tracker.as_ref().map(Entity::entity_id);
-        if tracker == self.following && offers == self.offers {
-            return;
+        self.nearby.update(cx, |nearby, cx| nearby.follow(run.eye.entity_id(), cx));
+        if self.board.update(cx, |board, cx| board.set_run(Some(run), cx)) {
+            self.track(cx);
         }
-        if tracker != self.following {
-            self.track(run.tracker.as_ref(), cx);
-            if let Some(tracker) = tracker {
-                self.nearby.update(cx, |nearby, cx| nearby.follow(tracker, cx));
-            }
-        }
-        self.following = tracker;
-        self.board.update(cx, |board, cx| board.set_run(Some(run), cx));
         if offers != self.offers {
             self.offers = offers;
             self.load(cx);
@@ -184,44 +174,46 @@ impl LiveMap {
     }
 
     /// Tells only when the player comes or goes, not each fix.
-    fn track(&mut self, tracker: Option<&Entity<Tracker>>, cx: &mut Context<Self>) {
-        self.placed = tracker.is_some_and(|tracker| tracker.read(cx).last().is_some());
+    fn track(&mut self, cx: &mut Context<Self>) {
+        let tracker = self.board.read(cx).tracker().cloned();
+        if tracker.as_ref().map(Entity::entity_id) == self._tracked.as_ref().map(|(tracker, _)| *tracker) {
+            return;
+        }
+        self.placed = tracker.as_ref().is_some_and(|tracker| tracker.read(cx).last().is_some());
         self._tracked = tracker.map(|tracker| {
-            cx.subscribe(tracker, |live, source, _: &Tracked, cx| {
+            let told = cx.subscribe(&tracker, |live, source, _: &Tracked, cx| {
                 let placed = source.read(cx).last().is_some();
                 if placed != live.placed {
                     live.placed = placed;
                     cx.notify();
                 }
-            })
+            });
+            (tracker.entity_id(), told)
         });
         cx.notify();
     }
 
-    /// The big map's choice first when it is one of the game's maps, then the rest in order, until one can
-    /// place the player.
+    /// The tracked pin's map first, then the rest in order, until one can place the player.
     fn load(&mut self, cx: &mut Context<Self>) {
         let mut offers = self.offers.clone();
-        let (big, prefer) = (self.big.read(cx).id(), self.prefer.as_ref());
-        for first in [big, prefer].into_iter().flatten() {
-            if let Some(at) = offers.iter().position(|offer| &offer.id == first) {
-                offers[..=at].rotate_right(1);
-            }
-        }
+        put_first(&mut offers, self.prefer.as_ref());
         let (registry, board, big, locale) = (self.registry.clone(), self.board.downgrade(), self.big.downgrade(), content_locale(cx));
         self._load = cx.spawn(async move |live, cx| {
             let _ = load(live, board, big, registry, offers, &locale, cx).await;
         });
     }
 
-    /// Tracking `map` (or no longer): the live map holds it first, loading it again when it holds another.
+    /// Tracking `map`, which the live map then holds first, or no longer: back to the first in order.
     pub(super) fn prefer(&mut self, map: Option<Ref>, cx: &mut Context<Self>) {
         if self.prefer == map {
             return;
         }
         self.prefer = map;
-        let held = self.board.read(cx).id();
-        if self.prefer.as_ref().is_some_and(|map| held != Some(map) && self.offers.iter().any(|offer| &offer.id == map)) {
+        let first = match &self.prefer {
+            Some(map) => self.offers.iter().find(|offer| offer.id == *map),
+            None => self.offers.first(),
+        };
+        if first.is_some_and(|offer| self.board.read(cx).id() != Some(&offer.id)) {
             self.load(cx);
         }
     }
@@ -313,6 +305,13 @@ impl LiveMap {
     }
 }
 
+/// `map`'s offer first, the rest in order.
+pub(super) fn put_first(offers: &mut [MapOffer], map: Option<&Ref>) {
+    if let Some(at) = offers.iter().position(|offer| Some(&offer.id) == map) {
+        offers[..=at].rotate_right(1);
+    }
+}
+
 /// `to` shows the map `from` just installed: it takes the same copy.
 fn share(from: &Entity<Board>, to: &Entity<Board>, cx: &mut App) {
     let from = from.read(cx);
@@ -337,6 +336,9 @@ async fn load(
     cx: &mut AsyncApp,
 ) -> Result<()> {
     for offer in offers {
+        if board.read_with(cx, |board, _| board.settled_on(&offer, locale))? && live.read_with(cx, |live, cx| live.ready(cx))? {
+            return Ok(());
+        }
         let shared = big.read_with(cx, |big, _| big.loaded(&offer, locale))?;
         board.update(cx, |board, cx| board.pending(&offer, locale.clone(), cx))?;
         // The big board's copy; a load of its own unless the big board's is done.

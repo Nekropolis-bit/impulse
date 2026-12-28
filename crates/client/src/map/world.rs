@@ -5,11 +5,11 @@ use serde::{Deserialize, Serialize};
 
 use super::nearby::squared;
 
-/// More at once hide the game.
-const MOST: usize = 30;
-
 /// What the user may pick for `Settings::radius`, in metres.
 pub const RADII: [u16; 6] = [25, 50, 100, 200, 400, 800];
+
+/// What the user may pick for `Settings::most`: more hide the game, and the overlay draws 1024 marks, six or so a pin.
+pub const MOST: [u8; 5] = [10, 20, 30, 50, 100];
 
 /// One for all games.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,13 +18,15 @@ pub struct Settings {
     pub on: bool,
     /// Metres, one of `RADII`; the tracked pin shows from any distance.
     pub radius: u16,
+    /// Pins at once, one of `MOST`, the nearest; the tracked one is beyond them.
+    pub most: u8,
     /// Pins whose height the map does not tell stand too, at the player's: all the user put on the map by hand.
     pub heightless: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { on: true, radius: 100, heightless: false }
+        Self { on: true, radius: 100, most: 30, heightless: false }
     }
 }
 
@@ -34,12 +36,12 @@ impl Settings {
     }
 }
 
-/// The nearest of `pins` within `reach` of `here`, nearest first; `keep` is asked only of those that could be among them.
-pub fn closest<T>(here: Point, reach: f64, pins: impl IntoIterator<Item = (Point, T)>, keep: impl Fn(&T) -> bool) -> Vec<T> {
+/// The `most` nearest of `pins` within `reach` of `here`, nearest first; `keep` is asked only of those that could be among them.
+pub fn closest<T>(here: Point, reach: f64, most: usize, pins: impl IntoIterator<Item = (Point, T)>, keep: impl Fn(&T) -> bool) -> Vec<T> {
     let distance = |(at, pin): (Point, T)| Some((squared(at, here), pin)).filter(|(distance, _)| *distance <= reach * reach);
     let mut near: Vec<_> = pins.into_iter().filter_map(distance).collect();
     near.sort_by(|(a, _), (b, _)| a.total_cmp(b));
-    near.into_iter().map(|(_, pin)| pin).filter(keep).take(MOST).collect()
+    near.into_iter().map(|(_, pin)| pin).filter(keep).take(most).collect()
 }
 
 #[cfg(test)]
@@ -50,7 +52,7 @@ mod tests {
     fn the_nearest_that_show_stand_in_order() {
         let here = Point { x: 0.5, y: 0.5 };
         let pins = |count: u32| (0..count).rev().map(|n| (Point { x: 0.5 + f64::from(n) * 1e-4, y: 0.5 }, n));
-        assert_eq!(closest(here, 4.5e-4, pins(9), |n| n % 2 == 0), [0, 2, 4]);
-        assert_eq!(closest(here, 1., pins(99), |_| true), (0..MOST as u32).collect::<Vec<_>>());
+        assert_eq!(closest(here, 4.5e-4, 9, pins(9), |n| n % 2 == 0), [0, 2, 4]);
+        assert_eq!(closest(here, 1., 30, pins(99), |_| true), (0..30).collect::<Vec<_>>());
     }
 }

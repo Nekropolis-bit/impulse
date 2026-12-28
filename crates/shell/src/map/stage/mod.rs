@@ -247,7 +247,7 @@ impl Stage {
         }
         match event {
             BoardEvent::Installed { first, retiled } => self.installed(*first, *retiled, board.read(cx)),
-            BoardEvent::Moved { .. } => {
+            BoardEvent::Moved { .. } | BoardEvent::Turned => {
                 self.followed(board.read(cx));
                 cx.notify();
             }
@@ -276,6 +276,7 @@ impl Stage {
             | BoardEvent::Track(_)
             | BoardEvent::TrackNext
             | BoardEvent::Relisted
+            | BoardEvent::Begun { .. }
             | BoardEvent::Edited => {}
         }
     }
@@ -431,6 +432,7 @@ impl Render for Stage {
         stage
             .child(layer)
             .child(self.readout(board, cx))
+            .children(self.begins(&map, cx))
             .children(self.strip(board, cx))
             .children(self.corner(Some(&map), board, cx))
             .into_any_element()

@@ -20,6 +20,7 @@ fn blank() -> Map {
         regions: vec![],
         labels: vec![],
         frame: Some(frame),
+        places: model::Places::Trainer,
         teleport: false,
         unfinished: false,
     }

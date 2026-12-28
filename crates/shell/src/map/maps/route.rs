@@ -54,13 +54,13 @@ impl Maps {
     /// NEXT UNFOUND: the one after the tracked pin among its group's by distance; with none tracked, the nearest on show
     /// on the live map.
     pub fn track_next(&mut self, cx: &mut Context<Self>) {
-        let Some(player) = self.player(cx) else { return };
         let board = match &self.tracked {
             Some(tracked) => self.holder(&tracked.spot.map, cx),
             None => Some(self.live_map.read(cx).board.clone()),
         };
         let Some(board) = board else { return };
         let board = board.read(cx);
+        let Some(player) = self.player(board, cx) else { return };
         let group = self.tracked.as_ref().and_then(|tracked| tracked.group.as_ref());
         let current = board.routed_enabled().map(|pin| pin.place);
         if let Some(next) = board.next_unfound(player, group, current.as_ref())
@@ -78,14 +78,15 @@ impl Maps {
         if self.runs.read(cx).live_run().is_none() {
             return self.stop_tracking(cx);
         }
-        let player = self.player(cx);
         // No board holding the map yet is no word on the pin.
         let Some(board) = self.holder(&spot.map, cx) else { return self.project(cx) };
         let board = board.read(cx);
         let Some(here) = board.locate_at(&spot.pin, tracked.index(board)) else { return self.stop_tracking(cx) };
         let link = here.group_id(&board.saved, &board.layers);
         // With no fix there is no order to take the next by.
-        if let Some(player) = player.filter(|_| here.found) {
+        if here.found
+            && let Some(player) = self.player(board, cx)
+        {
             let next = board.next_unfound(player, link.as_ref(), Some(&here.place));
             let Some(next) = next.and_then(|place| Tracked::at(board, &place)) else { return self.stop_tracking(cx) };
             self.tracked = Some(next);
@@ -118,12 +119,10 @@ impl Maps {
         [&self.board, &self.live_map.read(cx).board].into_iter().find(|board| board.read(cx).ready_for(map)).cloned()
     }
 
-    /// Where the player is now: the fix of the board that follows the run (the big map while it is open and the live map
-    /// is not), else the other's last, else the one its pins in the game go by.
-    fn player(&self, cx: &gpui_kit::App) -> Option<[f64; 3]> {
-        let (big, live) = (self.board.read(cx), self.live_map.read(cx).board.read(cx));
-        let boards = if big.is_open() && !live.is_open() { [big, live] } else { [live, big] };
-        let standing = || self.runs.read(cx).live_run().filter(|_| self.standing)?.1.tracker.as_ref()?.read(cx).last();
-        boards.into_iter().find_map(Board::fix).or_else(standing).map(|fix| fix.position)
+    /// Where the player is now on `board`'s map, while a board or the pins in the game go by it.
+    fn player(&self, board: &Board, cx: &gpui_kit::App) -> Option<[f64; 3]> {
+        let (map, (_, run)) = (board.map.ready()?, self.runs.read(cx).live_run()?);
+        let tracker = run.tracker(map)?.read(cx);
+        tracker.on(map.frame.as_ref()?).filter(|_| tracker.wanted()).map(|fix| fix.position)
     }
 }

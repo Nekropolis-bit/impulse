@@ -11,17 +11,18 @@ use futures::{FutureExt, channel::mpsc::UnboundedSender};
 use gpui_kit::{App, AppContext as _, Context, Entity, Task};
 use model::{Failure, FailureKind, Live, Session};
 
-use super::{Clock, Failed, GameEvent, Play, Readout, Run, RunEvent, RunId, Runs, Tracker, cheats, events};
+use super::{Attached, Clock, Failed, GameEvent, Play, Readout, RunEvent, RunId, Runs, Tracker, cheats, events};
 
 pub(super) struct Playing {
     pub id: GameId,
     pub session: GameSession,
     pub clock: Entity<Clock>,
+    pub eye: Entity<Tracker>,
     pub map: RunId,
 }
 
 pub(super) struct TrainerSession {
-    pub run: Run,
+    pub attached: Attached,
     pub writes: UnboundedSender<cheats::Job>,
     pub refused: HashMap<usize, Failure>,
     pub readout: Option<Entity<Readout>>,
@@ -69,7 +70,7 @@ impl Runs {
         }
         if let Some(session) = session {
             let clock = cx.new(|_| Clock::new(session.since));
-            self.playing = Some(Playing { id: game.clone(), session, clock, map: id });
+            self.playing = Some(Playing { id: game.clone(), session, clock, eye: cx.new(|_| Tracker::eye()), map: id });
             self.trainers.update(cx, |trainers, cx| trainers.game_opened(&game, cx));
         }
         log::info!("trainer is live in {game}");
@@ -108,13 +109,13 @@ impl Runs {
             runs.update(cx, |runs, cx| runs.ended(id, end, cx)).ok();
         });
         let tracker = location.then(|| cx.new(|_| Tracker::new(session.clone())));
-        let run = Run { session, tracker, teleport };
-        TrainerSession { run, writes, refused: HashMap::new(), readout, _writer: writer, _events: watcher }
+        let attached = Attached { session, tracker, teleport };
+        TrainerSession { attached, writes, refused: HashMap::new(), readout, _writer: writer, _events: watcher }
     }
 
     fn follow_map(&mut self) {
         let Some(game) = &mut self.playing else { return };
-        let live = self.slots.iter().filter_map(|slot| Some((slot.id, slot.live()?.run.tracker.is_some())));
+        let live = self.slots.iter().filter_map(|slot| Some((slot.id, slot.live()?.attached.tracker.is_some())));
         if let Some(next) = map_source(game.map, live) {
             game.map = next;
         }
@@ -147,7 +148,7 @@ impl Runs {
                 }
             }
             Play::Live(trainer) => {
-                let (session, sheet) = (trainer.run.session.clone(), slot.sheet);
+                let (session, sheet) = (trainer.attached.session.clone(), slot.sheet);
                 self.save(sheet, cx);
                 self.cleanup(id, session, None, cx);
                 self.departed(cx);

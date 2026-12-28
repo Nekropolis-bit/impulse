@@ -27,6 +27,8 @@ pub enum MapsEvent {
     Found(Found),
     /// PIN HERE placed a pin on the map named, with a small copy of its shot.
     Pinned { map: SharedString, shot: Option<Arc<RenderImage>> },
+    /// PIN HERE placed none: the user's own map has no places until the game's camera is found.
+    Unplaced,
 }
 
 /// Where a TELEPORT key took the player.
@@ -52,6 +54,7 @@ impl Maps {
             }
             // A pin another PC found or deleted may be the tracked one.
             BoardEvent::Installed { .. } | BoardEvent::Filtered => self.reconcile(cx),
+            BoardEvent::Begun { map, camera } => self.begin_own(map, camera, cx),
             _ => {}
         }
     }
@@ -70,6 +73,7 @@ impl Maps {
             }
             BoardEvent::Track(None) => self.stop_tracking(cx),
             BoardEvent::TrackNext => self.track_next(cx),
+            BoardEvent::Begun { map, camera } => self.begin_own(map, camera, cx),
             // What was found or deleted, or a map that came in, may be the tracked pin's.
             BoardEvent::Filtered | BoardEvent::Installed { .. } => self.reconcile(cx),
             _ => {}

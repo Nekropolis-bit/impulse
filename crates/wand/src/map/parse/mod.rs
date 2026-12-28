@@ -198,6 +198,7 @@ pub fn map(raw: &str) -> Result<(model::Map, Vec<Vec<String>>)> {
         regions: features(regions).filter_map(region).collect(),
         labels: features(labels).filter_map(label).collect(),
         teleport: metadata.supports_teleport == Some(true),
+        places: model::Places::Trainer,
         frame: metadata.player_location_deltas.and_then(|located| located.deltas).and_then(frame),
         unfinished: metadata.is_in_active_development == Some(true),
     };
@@ -331,7 +332,7 @@ fn xyz(source: TileSource) -> Option<model::Tiles> {
 fn levels(template: String, flipped: bool, size: Option<u32>, min_zoom: Option<u8>, max_zoom: Option<u8>) -> model::Tiles {
     let max_zoom = max_zoom.unwrap_or_default().min(model::Tiles::MAX_ZOOM);
     model::Tiles {
-        template,
+        template: Some(template),
         flipped,
         size: size.filter(|&size| size > 0).unwrap_or(256),
         min_zoom: min_zoom.unwrap_or_default().min(max_zoom),

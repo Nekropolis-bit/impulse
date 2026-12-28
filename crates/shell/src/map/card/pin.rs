@@ -243,7 +243,7 @@ mod tests {
             position: None,
             level: None,
         };
-        let tiles = Tiles { template: String::new(), flipped: false, size: 256, min_zoom: 0, max_zoom: 0, bounds: None };
+        let tiles = Tiles { template: None, flipped: false, size: 256, min_zoom: 0, max_zoom: 0, bounds: None };
         let pins = [0.5, 0.9, 0.52, 0.3, 0.45, 0.6, 0.51].map(pin).into();
         let groups = vec![Group { id: String::new(), name: String::new(), icon: None }];
         let map = Map {
@@ -254,6 +254,7 @@ mod tests {
             regions: Vec::new(),
             labels: Vec::new(),
             frame: None,
+            places: model::Places::Trainer,
             teleport: false,
             unfinished: false,
         };

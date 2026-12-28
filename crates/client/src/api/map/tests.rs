@@ -156,7 +156,7 @@ fn only_opted_in_cards_resolve_their_own_ordered_attachments() {
 #[test]
 fn scene_and_card_do_not_serialize_resolvers_or_private_attachments() {
     let mut m = map();
-    m.tile_sets[0].tiles.template = "private-tiles".into();
+    m.tile_sets[0].tiles.template = Some("private-tiles".into());
     m.categories[0].groups[0].id = "private-group".into();
     let mut shown = pin("private-id");
     shown.description = "Follow [steps](pin:private-id) to ![gate](https://private.test/file).\n\n**South**\n\n<https://private.test>\n\n<img src='private'>".into();
@@ -243,7 +243,7 @@ fn a_short_ring_does_not_drop_the_map_and_card_tables_keep_their_cells() {
 fn a_tile_is_in_grid_and_in_coverage_before_the_row_flips() {
     let mut m = map();
     m.tile_sets[0].tiles = model::Tiles {
-        template: "{z}/{x}/{y}".into(),
+        template: Some("{z}/{x}/{y}".into()),
         flipped: true,
         size: 256,
         min_zoom: 1,

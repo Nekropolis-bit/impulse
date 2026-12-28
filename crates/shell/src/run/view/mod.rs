@@ -153,8 +153,7 @@ fn launch_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, user_start
 }
 
 /// The live run's clock, or the last run's time, over the active count and `scope`, the hotkeys' switch.
-/// `strip`: all of it in one line that wraps.
-pub fn session_panel(runs: &Runs, trainers: &Trainers, game: &Game, strip: bool, scope: AnyElement, cx: &App) -> Div {
+pub fn session_panel(runs: &Runs, trainers: &Trainers, game: &Game, scope: AnyElement, cx: &App) -> Div {
     let tk = tokens(cx);
     let running = runs.is_live(&game.id, cx);
     let live = runs.clock().filter(|_| runs.live_game() == Some(&game.id));
@@ -170,34 +169,23 @@ pub fn session_panel(runs: &Runs, trainers: &Trainers, game: &Game, strip: bool,
         .gap(tk.u(2.))
         .child(text(Text::Code, active, cx).text_color(if running { tk.color.accent.ink } else { tk.color.text_4 }))
         .child(text(Text::Code, format!("/ {total}"), cx).text_color(tk.color.text_4));
-    let clock = |role: Text| {
-        let face = styled(div(), role, tk).line_height(relative(1.15)).text_color(if running { tk.color.text_1 } else { tk.color.text_4 });
+    let clock = || {
+        let face =
+            styled(div(), Text::Figure, tk).line_height(relative(1.15)).text_color(if running { tk.color.text_1 } else { tk.color.text_4 });
         match live {
             Some(clock) => face.child(clock.clone()),
             None => face.child(print(Duration::from_secs(last))),
         }
     };
-    let box_el = panel(cx).flex().px(tk.u(4.));
-    if strip {
-        let pair = |name: SharedString| h_flex().gap(tk.u(3.)).child(caption(name, cx));
-        return box_el
-            .flex_wrap()
-            .items_center()
-            .gap_x(tk.u(8.))
-            .gap_y(tk.u(1.5))
-            .py(tk.u(2.5))
-            .child(pair(title).child(clock(Text::Headline)))
-            .child(div().flex_1())
-            .child(pair(t(cx, key::RUN_ACTIVE)).child(active))
-            .child(pair(t(cx, key::RUN_HOTKEYS)).child(scope));
-    }
     // In a taller box the stats keep to its bottom.
-    box_el
+    panel(cx)
+        .flex()
         .flex_col()
+        .px(tk.u(4.))
         .justify_between()
         .pt(tk.u(3.5))
         .pb(tk.u(1.5))
-        .child(v_flex().child(caption(title, cx)).child(clock(Text::Figure).mt(tk.u(1.5)).mb(tk.u(2.5))))
+        .child(v_flex().child(caption(title, cx)).child(clock().mt(tk.u(1.5)).mb(tk.u(2.5))))
         .child(v_flex().child(stat(t(cx, key::RUN_ACTIVE), cx).child(active)).child(stat(t(cx, key::RUN_HOTKEYS), cx).child(scope)))
 }
 

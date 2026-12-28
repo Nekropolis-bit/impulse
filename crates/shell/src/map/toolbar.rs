@@ -1,11 +1,11 @@
-//! The map's toolbar: the sidebar's switch, a tab per map of the game; in the modal also the link to another title's maps
-//! and the close.
+//! The map's toolbar: the sidebar's switch, a tab per map of the game and one more of the user's own; in the modal also the
+//! link to another title's maps and the close.
 
 use gpui_kit::{Context, IntoElement, component::h_flex, prelude::*, px};
 use model::MapOffer;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Edge, Press, Size, Variant, bar, button, icon, icon_button, text, toggle},
+    widgets::{Edge, Press, Size, Variant, WithTip, bar, button, icon, icon_button, text, toggle},
 };
 
 use super::{
@@ -24,13 +24,18 @@ impl MapView {
             toggle(("map-tab", index), offer.name.clone(), index == chosen, Size::Sm, cx)
                 .on_press(cx.listener(move |view, _, _, cx| view.maps.update(cx, |maps, cx| maps.pick(index, cx))))
         };
+        let add = t(cx, key::MAP_OWN_ADD);
+        let add = icon_button("map-own-add", add, icon(Icon::Plus.path(), 12., tk.color.text_3), 26., cx)
+            .tipped()
+            .on_press(cx.listener(|view, _, _, cx| view.maps.update(cx, |maps, cx| maps.create_own(cx))));
         let tabs = h_flex()
             .id("map-tabs")
             .flex_1()
             .min_w_0()
             .gap(tk.u(1.5))
             .overflow_x_scroll()
-            .children(maps.offers().iter().enumerate().map(tab));
+            .children(maps.offers().iter().enumerate().map(tab))
+            .child(add);
         let sidebar = icon_button("map-sidebar", t(cx, key::MAP_SIDEBAR), icon(Icon::Sidebar.path(), 14., tk.color.text_3), 32., cx)
             .on_press(cx.listener(|view, _, window, cx| view.toggle_sidebar(&ToggleSidebar, window, cx)));
         let bar = bar(Edge::Bottom, cx)

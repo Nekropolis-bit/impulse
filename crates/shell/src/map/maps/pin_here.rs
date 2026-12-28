@@ -5,7 +5,7 @@ use std::{future::Future, time::Duration};
 use blocking::unblock;
 use futures::future::{self, Either};
 use gpui_kit::{App, Context, Entity};
-use model::{Frame, Ref};
+use model::{Frame, Places, Ref};
 
 use super::{Maps, MapsEvent};
 use crate::{Load, run::Tracker, ui::art};
@@ -23,7 +23,8 @@ impl Maps {
         S: Future<Output = Option<Vec<u8>>> + 'static,
     {
         let Some((tracker, map, frame)) = self.pin_target(cx) else {
-            return log::warn!("PIN HERE: no map of the live game places the player");
+            log::warn!("PIN HERE: no map of the live game places the player");
+            return self.unplaced(cx);
         };
         let fix = tracker.update(cx, |tracker, cx| tracker.next_fix(&frame, cx));
         let timeout = cx.background_executor().timer(FIX_WITHIN);
@@ -39,7 +40,9 @@ impl Maps {
             // The shot is awaited whatever comes: its end shows the overlay again.
             let (fix, picture) = futures::join!(fix, shot);
             let Some(fix) = fix else {
-                return log::warn!("PIN HERE: the trainer did not tell where the player is");
+                log::warn!("PIN HERE: nobody told where the player is");
+                maps.update(cx, |maps, cx| maps.unplaced(cx)).ok();
+                return;
             };
             let bytes = picture.clone();
             let placed = maps.update(cx, |maps, cx| {
@@ -67,36 +70,37 @@ impl Maps {
         .detach();
     }
 
+    /// With the trainer's maps the key stays silent, as in a menu.
+    fn unplaced(&self, cx: &mut Context<Self>) {
+        let boards = [&self.board, &self.live_map.read(cx).board];
+        if boards.iter().any(|board| matches!(&board.read(cx).map, Load::Ready(map) if map.places == Places::Camera)) {
+            cx.emit(MapsEvent::Unplaced);
+        }
+    }
+
     fn runs_with(&self, tracker: &Entity<Tracker>, cx: &App) -> bool {
-        self.live_tracker(cx).as_ref() == Some(tracker)
+        self.placing(cx).is_some_and(|(live, ..)| live == *tracker)
     }
 
-    /// The live run's, while its game is the one whose maps are listed.
-    fn live_tracker(&self, cx: &App) -> Option<Entity<Tracker>> {
-        let (game, run) = self.runs.read(cx).live_run()?;
-        run.tracker.clone().filter(|_| self.game.as_ref() == Some(game))
-    }
-
-    /// The live run's tracker and the big board's map, the one board that writes the user's state: as it is when it
-    /// places the player, else, closed, it takes the minimap's.
+    /// The big board's map, the one board that writes the user's state: as it is when it places the player, else, closed,
+    /// it takes the minimap's.
     fn pin_target(&mut self, cx: &mut Context<Self>) -> Option<(Entity<Tracker>, Ref, Frame)> {
-        let tracker = self.live_tracker(cx)?;
         if self.placing(cx).is_none() && !self.is_open(cx) {
             let live = self.live_map.read(cx);
             let id = live.ready(cx).then(|| live.board.read(cx).id().cloned()).flatten()?;
             let index = self.offers.iter().position(|offer| offer.id == id)?;
             self.choose(index, cx);
         }
-        let (map, frame) = self.placing(cx)?;
-        Some((tracker, map, frame))
+        self.placing(cx)
     }
 
-    /// The big board's map and its frame, when it has one and is one of the listed game's: a closed board may still
-    /// hold another game's.
-    fn placing(&self, cx: &App) -> Option<(Ref, Frame)> {
+    /// The big board's map with who tells the live run's place on it, when it has a frame and is one of the listed game's:
+    /// a closed board may still hold another game's.
+    fn placing(&self, cx: &App) -> Option<(Entity<Tracker>, Ref, Frame)> {
+        let (game, run) = self.runs.read(cx).live_run()?;
         let board = self.board.read(cx);
         let Load::Ready(map) = &board.map else { return None };
-        let id = board.id().filter(|id| self.offers.iter().any(|offer| offer.id == **id))?;
-        Some((id.clone(), map.frame.clone()?))
+        let id = board.id().filter(|id| self.game.as_ref() == Some(game) && self.offers.iter().any(|offer| offer.id == **id))?;
+        Some((run.tracker(map)?.clone(), id.clone(), map.frame.clone()?))
     }
 }

@@ -527,6 +527,13 @@ map-title 07b932c0f818d50b
 map-none bbeacd8283bcc48b
 map-link 56424e087da3805e
 map-unlink dfe34d6f2bff40fd
+map-own-name 02ddd9879f27ab34
+map-own-add 5d20b495c59c6cf7
+map-own-rename dda8b89ca03f51b3
+map-own-delete 9a3eb81828feb612
+map-own-delete-title 2e65cf70991b5ced
+map-own-delete-ask cb7b94ef1c8cf886
+map-own-waits 18db6941659a9c55
 map-link-title af3b217dfadbd719
 map-link-caption 1f6984a44e107c9f
 map-link-empty 06c845f620d9e5fd
@@ -868,8 +875,11 @@ overlay-pin-saved b73a1a908c15d8b2
 overlay-mod-changed cefb91de741c7c2e
 overlay-world 8d7eb4a8bfa59f51
 overlay-world-radius 276d477089da9736
+overlay-world-most 019361dcd3bb4279
 overlay-world-heightless 7b37ff05b8545474
 overlay-world-find 2e680744957e891e
+overlay-world-outside 3ec8513e76ffb125
+overlay-world-enter 0be58c2f1a44daa0
 overlay-world-waits 5b1a1d190450c1c7
 overlay-world-looks bb14b2ab7ad71059
 overlay-world-sees 82a7b756c7f4014d

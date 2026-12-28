@@ -1,5 +1,5 @@
-//! The open game's offers: its record's maps, then a linked or matched title's, gathered again as the game, its title,
-//! the language or a source changes.
+//! The open game's offers: its record's maps, then a linked or matched title's, then the user's own, gathered again as the
+//! game, its title, the language or a source changes.
 
 use client::library::titles::matched;
 use futures::StreamExt;
@@ -80,7 +80,8 @@ impl Maps {
     /// is. `same`: still the shown game's list, so an open map gone or in a new revision loads again; a closed one does
     /// at its next `open`.
     pub(super) fn list(&mut self, same: bool, cx: &mut Context<Self>) {
-        let offers: Vec<MapOffer> = self.native.iter().chain(&self.discovered).cloned().collect();
+        let own = self.game.as_ref().map_or_else(Vec::new, |game| self.own.of(game));
+        let offers: Vec<MapOffer> = self.native.iter().chain(&self.discovered).cloned().chain(own).collect();
         if same && offers == self.offers {
             return;
         }

@@ -17,12 +17,12 @@ use client::{
     trainer::{Sheet, SheetId},
 };
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
-use model::{EngineId, Failure, Process, Ref, Rival, Session};
+use model::{EngineId, Failure, Map, Places, Process, Ref, Rival, Session};
 pub use readout::{ReadLease, ReadingsChanged, Readout};
 use session::{Playing, TrainerSession};
 pub use start::{Blocked, Elevation, HandOver, Hosted, Pending, process_items};
 use start::{Programs, Resume, Seen};
-pub use tracker::{Fix, Lease, Tracked, Tracker};
+pub use tracker::{Fix, Lease, Tracked, Tracker, Turned};
 use view::Clock;
 pub use view::{Ask, AskClosed, busy, ended_callout, run_button, run_note, session_panel};
 
@@ -77,19 +77,50 @@ impl RunEvent {
     }
 }
 
-/// The capabilities the map follows, independent of the visible trainer.
+/// The live game as its maps follow it.
 #[derive(Clone)]
 pub struct Run {
+    /// Where the game's camera is, on maps in its coordinates; the overlay in the game looks for it while this is `wanted`.
+    pub eye: Entity<Tracker>,
+    /// The one the map follows, independent of the visible trainer.
+    pub trainer: Option<Attached>,
+}
+
+/// What a live trainer gives the map.
+#[derive(Clone)]
+pub struct Attached {
     pub session: Arc<dyn Session>,
     pub tracker: Option<Entity<Tracker>>,
     pub teleport: bool,
+}
+
+impl PartialEq for Attached {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.session, &other.session)
+    }
+}
+
+impl PartialEq for Run {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.eye, &self.trainer) == (&other.eye, &other.trainer)
+    }
+}
+
+impl Run {
+    /// Who tells where the player is on `map`.
+    pub fn tracker(&self, map: &Map) -> Option<&Entity<Tracker>> {
+        match map.places {
+            Places::Camera => Some(&self.eye),
+            Places::Trainer => self.trainer.as_ref()?.tracker.as_ref(),
+        }
+    }
 }
 
 pub struct LiveRun<'a> {
     pub id: RunId,
     pub sheet: SheetId,
     pub engine: &'a EngineId,
-    pub run: &'a Run,
+    pub trainer: &'a Attached,
 }
 
 pub enum State<'a> {
@@ -222,7 +253,9 @@ impl Runs {
     }
 
     pub fn live_slots(&self) -> impl Iterator<Item = LiveRun<'_>> {
-        self.slots.iter().filter_map(|slot| Some(LiveRun { id: slot.id, sheet: slot.sheet, engine: &slot.engine, run: &slot.live()?.run }))
+        self.slots
+            .iter()
+            .filter_map(|slot| Some(LiveRun { id: slot.id, sheet: slot.sheet, engine: &slot.engine, trainer: &slot.live()?.attached }))
     }
 
     pub fn live_sheets<'a>(&self, cx: &'a App) -> impl Iterator<Item = (RunId, &'a Sheet)> {
@@ -234,9 +267,10 @@ impl Runs {
         self.live_game() == Some(game) && self.live_slots().any(|slot| slot.engine == engine)
     }
 
-    pub fn live_run(&self) -> Option<(&GameId, &Run)> {
+    pub fn live_run(&self) -> Option<(&GameId, Run)> {
         let game = self.playing.as_ref()?;
-        Some((&game.id, &self.trainer(game.map)?.run))
+        let trainer = self.trainer(game.map).map(|trainer| trainer.attached.clone());
+        Some((&game.id, Run { eye: game.eye.clone(), trainer }))
     }
 
     fn slot(&self, id: RunId) -> Option<&Slot> {

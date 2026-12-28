@@ -28,6 +28,7 @@ pub struct Map {
     pub pins: Vec<Pin>,
     pub regions: Vec<Region>,
     pub labels: Vec<Label>,
+    pub places: Places,
     /// `None`: the map cannot place the player.
     pub frame: Option<Frame>,
     /// The trainer moves the player to a pin's `position`; to a plane point only with a `frame`.
@@ -37,11 +38,24 @@ pub struct Map {
 }
 
 impl Map {
+    /// It places the player, now or once the game's camera is found.
+    pub fn finds_player(&self) -> bool {
+        self.frame.is_some() || self.places == Places::Camera
+    }
+
     /// The tile set `chosen`, else the first, with its index.
     pub fn tile_set(&self, chosen: Option<&str>) -> (usize, &TileSet) {
         let index = chosen.and_then(|id| self.tile_sets.iter().position(|set| set.id == id)).unwrap_or(0);
         (index, &self.tile_sets[index])
     }
+}
+
+/// Whose coordinates the map's `frame` and `position`s are in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Places {
+    /// The trainer's; the game's camera may tell them otherwise.
+    Trainer,
+    Camera,
 }
 
 /// One look of the map's ground: satellite, drawn, a season.
@@ -55,8 +69,8 @@ pub struct TileSet {
 
 #[derive(Debug, PartialEq)]
 pub struct Tiles {
-    /// A URL with `{z}`, `{x}` and `{y}`.
-    pub template: String,
+    /// A URL with `{z}`, `{x}` and `{y}`; `None`: no picture, a grid as deep as the levels say.
+    pub template: Option<String>,
     /// Rows count from the bottom.
     pub flipped: bool,
     /// Pixels along a tile's side.
@@ -76,7 +90,8 @@ impl Tiles {
     /// `column` and `row` count from the top left, below `2^zoom`.
     pub fn url(&self, zoom: u8, column: u32, row: u32) -> String {
         let row = if self.flipped { (1u32 << zoom) - 1 - row } else { row };
-        self.template.replace("{z}", &zoom.to_string()).replace("{x}", &column.to_string()).replace("{y}", &row.to_string())
+        let template = self.template.as_deref().unwrap_or_default();
+        template.replace("{z}", &zoom.to_string()).replace("{x}", &column.to_string()).replace("{y}", &row.to_string())
     }
 
     /// Whether the tile is one to ask for: its level is served and it meets the bounds.
@@ -86,7 +101,7 @@ impl Tiles {
             let (left, top) = (f64::from(column) / count, f64::from(row) / count);
             left < high.x && left + 1. / count > low.x && top < high.y && top + 1. / count > low.y
         };
-        (self.min_zoom..=self.max_zoom).contains(&zoom) && self.bounds.is_none_or(meets)
+        self.template.is_some() && (self.min_zoom..=self.max_zoom).contains(&zoom) && self.bounds.is_none_or(meets)
     }
 }
 
@@ -239,6 +254,13 @@ impl Frame {
         metres * self.metre() * self.scale.0.abs()
     }
 
+    /// Where a way in the game goes on the plane, clockwise from its up, in radians. `None` for one steeper than 45°.
+    pub fn bearing(&self, way: [f64; 3]) -> Option<f64> {
+        let [x, y, up] = self.axes.map(|axis| way[axis]);
+        // The plane's y grows downward.
+        (x.hypot(y) > up.abs()).then(|| (x * self.scale.0).atan2(-y * self.scale.1))
+    }
+
     /// `position`, `by` game units higher.
     pub fn raised(&self, mut position: [f64; 3], by: f64) -> [f64; 3] {
         position[self.axes[2]] += by;
@@ -252,8 +274,14 @@ mod tests {
 
     #[test]
     fn tile_urls_follow_the_template_and_the_row_order() {
-        let mut tiles =
-            Tiles { template: "https://cdn/{z}/{y}/{x}.webp".into(), flipped: false, size: 256, min_zoom: 0, max_zoom: 8, bounds: None };
+        let mut tiles = Tiles {
+            template: Some("https://cdn/{z}/{y}/{x}.webp".into()),
+            flipped: false,
+            size: 256,
+            min_zoom: 0,
+            max_zoom: 8,
+            bounds: None,
+        };
         assert_eq!(tiles.url(3, 5, 1), "https://cdn/3/1/5.webp");
         tiles.flipped = true;
         assert_eq!(tiles.url(3, 5, 1), "https://cdn/3/6/5.webp");
@@ -264,11 +292,12 @@ mod tests {
     fn tiles_are_asked_within_the_levels_and_the_bounds() {
         let at = |x, y| Point { x, y };
         let bounds = Some([at(0.25, 0.5), at(0.5, 0.75)]);
-        let tiles = Tiles { template: String::new(), flipped: false, size: 256, min_zoom: 1, max_zoom: 3, bounds };
+        let tiles = Tiles { template: Some(String::new()), flipped: false, size: 256, min_zoom: 1, max_zoom: 3, bounds };
         assert!(!tiles.covers(0, 0, 0) && !tiles.covers(4, 5, 9), "levels the provider does not serve");
         assert!(tiles.covers(1, 0, 1) && tiles.covers(2, 1, 2));
         // The right and bottom edges are outside.
         assert!(!tiles.covers(2, 2, 2) && !tiles.covers(2, 1, 3) && !tiles.covers(2, 0, 2));
+        assert!(!Tiles { template: None, ..tiles }.covers(1, 0, 1), "a grid");
         assert!(Tiles { bounds: None, ..tiles }.covers(3, 7, 0));
     }
 
@@ -277,7 +306,7 @@ mod tests {
         let set = |id: &str| TileSet {
             id: id.into(),
             name: Text::Plain(id.into()),
-            tiles: Tiles { template: String::new(), flipped: false, size: 256, min_zoom: 0, max_zoom: 0, bounds: None },
+            tiles: Tiles { template: None, flipped: false, size: 256, min_zoom: 0, max_zoom: 0, bounds: None },
         };
         let map = Map {
             tile_sets: vec![set("sat"), set("drawn")],
@@ -286,6 +315,7 @@ mod tests {
             pins: Vec::new(),
             regions: Vec::new(),
             labels: Vec::new(),
+            places: Places::Trainer,
             frame: None,
             teleport: false,
             unfinished: false,
@@ -303,6 +333,14 @@ mod tests {
         assert_eq!(frame.height(position), 7.);
         let back = frame.to_game(at, 7.);
         assert!(back.iter().zip(position).all(|(got, want)| (got - want).abs() < 1e-9), "{back:?}");
+    }
+
+    #[test]
+    fn a_way_is_a_bearing_on_the_plane_unless_it_is_steep() {
+        let frame = Frame { axes: [0, 2, 1], origin: Point { x: 0.5, y: 0.5 }, scale: (0.001, -0.001) };
+        let near = |way, angle: f64| frame.bearing(way).is_some_and(|told| (told - angle).abs() < 1e-12);
+        assert!(near([0., 0., 1.], 0.) && near([1., 0.2, 0.], std::f64::consts::FRAC_PI_2));
+        assert_eq!(frame.bearing([0.5, -0.8, 0.]), None);
     }
 
     #[test]

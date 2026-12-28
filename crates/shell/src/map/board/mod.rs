@@ -26,8 +26,8 @@ use client::{
     },
     storage::Paths,
 };
-use gpui_kit::{App, Context, Entity, EventEmitter, Subscription};
-use model::{Failure, Icon, Locale, Map, Point, Ref};
+use gpui_kit::{App, Context, Entity, EntityId, EventEmitter, Subscription};
+use model::{Camera, Failure, Icon, Locale, Map, Point, Ref};
 
 use super::{markers::GroupIcon, pictures::icons::Icons, screen::MapScreen};
 use crate::{
@@ -51,6 +51,10 @@ pub enum BoardEvent {
     /// The player moved, or was lost (`fix` false: the position is the last one); only the stage draws where. A notify
     /// tells whether there is a player at all.
     Moved { fix: bool },
+    /// The player looks another way, where they were.
+    Turned,
+    /// `map`, one of the user's with no place in the game yet, was shown while the camera is where it is.
+    Begun { map: Ref, camera: Camera },
     /// What shows changed: filters, layers, the search, found pins.
     Filtered,
     /// A pin or a mark of the user's was opened or closed.
@@ -131,6 +135,8 @@ pub struct Board {
     pub(super) presenting: bool,
     // The last fix on this map, and whether the tracker places the player there now.
     pub(super) player: Option<Fix>,
+    // Who told it: another tracker counts from elsewhere.
+    told_by: Option<EntityId>,
     pub(super) fixed: bool,
     // What went wrong last, shown on the map.
     pub note: Option<Failure>,
@@ -154,7 +160,7 @@ pub struct Board {
     waiting: Option<Then>,
     // What `Maps` tracks, as this board draws it.
     route: Option<course::Route>,
-    _fixes: Option<(Lease, Subscription)>,
+    _fixes: Option<(Option<Lease>, Vec<Subscription>)>,
 }
 
 impl Board {
@@ -189,6 +195,7 @@ impl Board {
             route_id: 0,
             presenting: false,
             player: None,
+            told_by: None,
             fixed: false,
             note: None,
             lift: 0.,

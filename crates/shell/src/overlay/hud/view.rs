@@ -17,6 +17,7 @@ use super::{CONTEXT, Hud, minimap, toasts};
 use crate::{
     hotkeys::hotkeys_scope,
     library::vacant,
+    map::unmapped,
     overlay::{
         docks::{self, Docked, Spec},
         layout::{EDGE, GAP, MAP, MINIMAP, MODS, NEARBY, SESSION, TOASTS, TOP, TRACKING},
@@ -47,7 +48,7 @@ impl Render for Hud {
             .relative()
             .size_full()
             .bg(Hsla { a: 0.4, ..tk.stage.base })
-            .child(self.bar(game, mapped, minimapped, cx))
+            .child(self.bar(game, minimapped, cx))
             .children(frames)
             .child(self.gear.view(cx))
             .child(docks::input(&self.docks))
@@ -64,6 +65,7 @@ impl Hud {
             (MODS, Some(_)) => self.mods.clone().cached(full()).into_any_element(),
             (MODS, None) => div().p(tk.u(4.)).child(vacant(self.library.read(cx), cx)).into_any_element(),
             (MAP, Some(_)) if mapped => self.map.clone().cached(full()).into_any_element(),
+            (MAP, Some(_)) => unmapped(&self.maps, |_, _| {}, cx).size_full().into_any_element(),
             (MINIMAP, Some(_)) if minimapped && self.maps.read(cx).live_map().read(cx).ready(cx) => {
                 self.minimap.clone().cached(full()).into_any_element()
             }
@@ -81,7 +83,7 @@ impl Hud {
 
     /// The bar over the docks: the game's title (with the fullscreen warning's chip), the docks' toggles and CLOSE, the
     /// run's button.
-    fn bar(&self, game: Option<&Game>, mapped: bool, minimapped: bool, cx: &App) -> Div {
+    fn bar(&self, game: Option<&Game>, minimapped: bool, cx: &App) -> Div {
         let tk = tokens(cx);
         let exclusive = self.layer.read(cx).exclusive();
         let layer = self.layer.clone();
@@ -98,7 +100,6 @@ impl Hud {
                 .border_color(tk.color.stroke_1)
         });
         let toggles = docks::toggles(&self.docks, cx, |spec| match spec.id {
-            MAP => mapped,
             MINIMAP | NEARBY | TRACKING => minimapped,
             _ => true,
         });
@@ -131,6 +132,6 @@ impl Hud {
     }
 
     fn session(&self, game: &Game, cx: &App) -> Div {
-        session_panel(self.runs.read(cx), self.trainers.read(cx), game, false, hotkeys_scope(&self.hotkeys, &game.id, cx), cx)
+        session_panel(self.runs.read(cx), self.trainers.read(cx), game, hotkeys_scope(&self.hotkeys, &game.id, cx), cx)
     }
 }

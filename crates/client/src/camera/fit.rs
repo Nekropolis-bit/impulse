@@ -34,6 +34,13 @@ impl Fit {
         [0, 1, 2].map(|i| game[self.axes[i]] * self.scale[i])
     }
 
+    /// A way in the camera's coordinates as the trainer tells places, as long.
+    pub fn way(&self, camera: [f32; 3]) -> [f64; 3] {
+        let mut way = [0.; 3];
+        (0..3).for_each(|i| way[self.axes[i]] = f64::from(camera[i]) * self.scale[i].signum());
+        way
+    }
+
     /// The simplest first: as it is, then axes swapped, then turned round, then other units.
     fn all() -> impl Iterator<Item = Self> {
         let mut signs: Vec<[f64; 3]> = (0..8).map(|bits| [0, 1, 2].map(|i| if bits >> i & 1 == 1 { -1. } else { 1. })).collect();
@@ -119,6 +126,15 @@ mod tests {
         for fit in Fit::all() {
             let told = walk(fit, fit.scale[0].abs()).fit(None).unwrap();
             assert_eq!(way(Some(told)), Some(fit));
+        }
+    }
+
+    #[test]
+    fn a_way_goes_back_as_places_came() {
+        for fit in Fit::all() {
+            let way = [0.6, 0., -0.8];
+            let told = fit.way(fit.camera(way).map(|along| (along / fit.scale[0].abs()) as f32));
+            assert!((0..3).all(|i| (told[i] - way[i]).abs() < 1e-6), "{fit:?}: {told:?}");
         }
     }
 

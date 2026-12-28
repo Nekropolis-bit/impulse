@@ -2,10 +2,10 @@
 
 use std::{mem, sync::Arc};
 
-use gpui_kit::Context;
+use gpui_kit::{Context, Entity};
 
 use super::{Board, BoardEvent, MapChange};
-use crate::run::{Fix, Run, Tracked};
+use crate::run::{Fix, Run, Tracked, Tracker, Turned};
 
 impl Board {
     /// Where the player is, or was last.
@@ -23,16 +23,12 @@ impl Board {
         self.fix().filter(|fix| fix.height).map(|fix| fix.position)
     }
 
-    pub fn set_run(&mut self, run: Option<Run>, cx: &mut Context<Self>) {
+    /// Whether it is another one.
+    pub fn set_run(&mut self, run: Option<Run>, cx: &mut Context<Self>) -> bool {
         let before = self.abilities();
-        let same = match (&self.run, &run) {
-            (Some(previous), Some(next)) => Arc::ptr_eq(&previous.session, &next.session),
-            (None, None) => true,
-            _ => false,
-        };
-        // An event of no concern asks again for the session followed: no new lease, no pending move dropped.
-        if same {
-            return;
+        // An event of no concern asks again for the run followed: no new lease, no pending move dropped.
+        if self.run == run {
+            return false;
         }
         // Moves made for the session before are dropped (`teleport`'s `valid`).
         self.run_id = Arc::new(*self.run_id + 1);
@@ -42,41 +38,66 @@ impl Board {
         self.abilities_changed(before, cx);
         self.watch(cx);
         cx.notify();
+        true
     }
 
     pub(in crate::map) fn run_id(&self) -> Option<u32> {
         self.run.as_ref().map(|_| *self.run_id)
     }
 
+    /// Who tells where the player is on the map shown.
+    pub fn tracker(&self) -> Option<&Entity<Tracker>> {
+        self.run.as_ref()?.tracker(self.map.ready()?)
+    }
+
     pub(super) fn watch(&mut self, cx: &mut Context<Self>) {
         let frame = self.map.ready().and_then(|map| map.frame.clone());
-        let tracker = self.run.as_ref().and_then(|run| run.tracker.clone());
         self._fixes = None;
-        let (Some(tracker), Some(frame)) = (tracker, frame) else {
+        let Some(tracker) = self.tracker().filter(|_| self.map.ready().is_some_and(|map| map.finds_player())).cloned() else {
             self.lost(cx);
             return;
         };
+        if self.told_by.replace(tracker.entity_id()) != Some(tracker.entity_id()) {
+            self.player = None;
+        }
         let open = self.open && self.seen;
         let secondary = self.presenting && !open;
         let every = if secondary { super::LIVE_EVERY } else { self.every };
-        let lease = (open || secondary).then(|| tracker.update(cx, |tracker, cx| tracker.lease(every, &frame, secondary, cx)));
+        let lease = (open || secondary).then(|| tracker.update(cx, |tracker, cx| tracker.lease(every, frame.as_ref(), secondary, cx)));
+        let Some(frame) = frame else {
+            self.lost(cx);
+            // Closed too: the pins in the game may be who looks for the camera.
+            self._fixes = Some((lease, vec![cx.subscribe(&tracker, Self::begin)]));
+            return;
+        };
         // A dormant tracker's last known height is not a current fix on a newly opened phone.
         let source = tracker.read(cx);
-        match source.last().filter(|_| !secondary && source.uses(&frame)) {
+        match source.on(&frame).filter(|_| !secondary && source.uses(&frame)) {
             Some(fix) => self.fixed(fix, cx),
             None => self.lost(cx),
         }
-        let Some(lease) = lease else { return };
-        let fixes = cx.subscribe(&tracker, move |board, source, tracked: &Tracked, cx| {
-            if let Tracked::Fix(raw) = tracked
-                && let Some(placed) = source.read(cx).on_frame(*raw, &frame)
-            {
-                board.fixed(placed, cx);
-            } else {
-                board.lost(cx);
+        if lease.is_none() {
+            return;
+        }
+        let on = frame.clone();
+        let turns = cx.subscribe(&tracker, move |board, source, _: &Turned, cx| {
+            if let Some(player) = board.player.as_mut().filter(|_| board.fixed) {
+                player.bearing = source.read(cx).bearing(&on);
+                cx.emit(BoardEvent::Turned);
             }
         });
-        self._fixes = Some((lease, fixes));
+        let fixes = cx.subscribe(&tracker, move |board, source, _: &Tracked, cx| match source.read(cx).on(&frame) {
+            Some(placed) => board.fixed(placed, cx),
+            None => board.lost(cx),
+        });
+        self._fixes = Some((lease, vec![fixes, turns]));
+    }
+
+    /// The camera is found: the map lies around it from now on.
+    fn begin(&mut self, tracker: Entity<Tracker>, _: &Tracked, cx: &mut Context<Self>) {
+        if let (Some(map), Some(camera)) = (self.id.clone(), tracker.read(cx).camera()) {
+            cx.emit(BoardEvent::Begun { map, camera });
+        }
     }
 
     fn lost(&mut self, cx: &mut Context<Self>) {

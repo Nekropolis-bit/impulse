@@ -8,7 +8,7 @@ use super::*;
 use crate::storage::temp_paths;
 
 pub(crate) fn map() -> Map {
-    let tiles = Tiles { template: String::new(), flipped: false, size: 256, min_zoom: 0, max_zoom: 0, bounds: None };
+    let tiles = Tiles { template: None, flipped: false, size: 256, min_zoom: 0, max_zoom: 0, bounds: None };
     let group = Group { id: "g".to_owned(), name: String::new(), icon: None };
     Map {
         tile_sets: vec![TileSet { id: String::new(), name: Text::Plain(String::new()), tiles }],
@@ -18,6 +18,7 @@ pub(crate) fn map() -> Map {
         regions: Vec::new(),
         labels: Vec::new(),
         frame: None,
+        places: model::Places::Trainer,
         teleport: false,
         unfinished: false,
     }

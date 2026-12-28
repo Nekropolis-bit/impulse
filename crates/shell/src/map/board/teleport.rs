@@ -6,7 +6,7 @@ use std::sync::Arc;
 use client::map::{Destination, Place};
 use gpui_kit::{Context, Task};
 use i18n::Key;
-use model::{Map, Point};
+use model::{Map, Places, Point};
 
 use super::{Board, BoardEvent};
 use crate::{Load, ui::key};
@@ -38,9 +38,9 @@ impl Board {
         }
     }
 
-    /// Whether the trainer places the player on `map`, running or not: what needs it shows, off until a run.
+    /// Whether the player is placed on `map`, running or not: what needs it shows, off until a run.
     pub fn tracks(&self, map: &Map) -> bool {
-        self.abilities().location && map.frame.is_some()
+        map.places == Places::Camera || map.frame.is_some() && self.abilities().location
     }
 
     /// Whether the trainer teleports on `map`, running or not.
@@ -55,7 +55,8 @@ impl Board {
 
     /// A run's own, the minimap's board knowing no other.
     pub(super) fn abilities(&self) -> Abilities {
-        self.run.as_ref().map_or(self.abilities, |run| Abilities { location: run.tracker.is_some(), teleport: run.teleport })
+        let live = self.run.as_ref().and_then(|run| run.trainer.as_ref());
+        live.map_or(self.abilities, |trainer| Abilities { location: trainer.tracker.is_some(), teleport: trainer.teleport })
     }
 
     /// Whether the open game runs: what tracking or a teleport needs works only then.
@@ -155,12 +156,13 @@ impl Board {
         valid: impl Fn() -> bool + Sync + 'static,
         cx: &mut Context<Self>,
     ) -> Task<bool> {
-        let (Some(run), Some(to)) = (&self.run, self.landing(destination, player)) else { return Task::ready(false) };
+        let trainer = self.run.as_ref().and_then(|run| run.trainer.as_ref());
+        let (Some(trainer), Some(to)) = (trainer, self.landing(destination, player)) else { return Task::ready(false) };
         let generation = Arc::downgrade(&self.run_id);
         let valid = move || generation.upgrade().is_some() && valid();
-        let session = run.session.clone();
+        let session = trainer.session.clone();
         // The tracker's, fresher than this board's while another board asks for fixes.
-        let from = run.tracker.as_ref().and_then(|tracker| tracker.read(cx).last()).filter(|fix| fix.height).map(|fix| fix.position);
+        let from = trainer.tracker.as_ref().and_then(|tracker| tracker.read(cx).last()).filter(|fix| fix.height).map(|fix| fix.position);
         self.note = None;
         cx.notify();
         cx.spawn(async move |board, cx| {
@@ -173,7 +175,12 @@ impl Board {
             }
             board
                 .update(cx, |board, cx| {
-                    if !board.run.as_ref().is_some_and(|run| Arc::ptr_eq(&run.session, &session)) {
+                    if !board
+                        .run
+                        .as_ref()
+                        .and_then(|run| run.trainer.as_ref())
+                        .is_some_and(|trainer| Arc::ptr_eq(&trainer.session, &session))
+                    {
                         return false;
                     }
                     let ok = moved.is_ok();

@@ -6,6 +6,7 @@ pub mod heading;
 pub mod listing;
 pub mod media;
 pub mod nearby;
+pub mod own;
 pub mod pack;
 mod place;
 pub mod player;
