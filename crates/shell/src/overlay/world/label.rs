@@ -86,6 +86,38 @@ pub(super) fn dot(which: usize, scale: f32, cx: &App) -> Option<Arc<RenderImage>
     drawn(&svg, (side, side), cx)
 }
 
+pub(super) fn hint(cap: &str, action: &str, danger: bool, scale: f32, cx: &App) -> Option<Arc<RenderImage>> {
+    let width = |text| wide(&Words { text, weight: "600", opacity: 1., left: 0. }, 1., cx);
+    let key = width(cap)?.ceil() + 10.;
+    let left = key + 11.;
+    let w = (left + width(action)? + 9.).ceil();
+    let color = if danger { 0xff998b } else { 0xc5f7ed };
+    let escape = |text: &str| text.replace('&', "&#38;").replace('<', "&#60;");
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} 25">
+        <rect width="{w}" height="25" rx="5" fill="#0b0d12" fill-opacity="0.94"/>
+        <rect x="3" y="3" width="{key}" height="19" rx="3" fill="#{color:06x}"/>
+        <g font-family="{FAMILY}" font-size="{FONT}" font-weight="600">
+        <text x="8" y="17" fill="#0b0d12">{}</text><text x="{left}" y="17" fill="#fff">{}</text></g></svg>"##,
+        escape(cap),
+        escape(action)
+    );
+    drawn(&svg, ((w * scale).round() as i32, (25. * scale).round() as i32), cx)
+}
+
+pub(super) fn corners(edit: bool, scale: f32, cx: &App) -> Option<Arc<RenderImage>> {
+    let (color, path) = if edit {
+        (0xffd083, "M1 21h10m-5-5v10M43 21h10m-5-5v10M27 0v8M27 34v8")
+    } else {
+        (0xffffff, "M14 5H8v7m32-7h6v7M8 30v7h6m26 0h6v-7")
+    };
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 42" fill="none">
+        <path d="{path}" stroke="#080b12" stroke-width="4"/><path d="{path}" stroke="#{color:06x}" stroke-width="2"/></svg>"##
+    );
+    drawn(&svg, ((54. * scale).round() as i32, (42. * scale).round() as i32), cx)
+}
+
 fn drawn(svg: &str, (width, height): (i32, i32), cx: &App) -> Option<Arc<RenderImage>> {
     let renderer = cx.svg_renderer();
     let parsed = renderer.parse_svg(svg.as_bytes()).map_err(|e| log::debug!("a mark's picture: {e}")).ok()?;

@@ -25,6 +25,7 @@ pub(super) enum Ask {
     /// The game left: an overlay over it or armed for it goes, without the focus going to its window.
     Left,
     Extra(Global),
+    Speed(bool),
     /// Inside: Impulse's window was asked for (the taskbar, the tray).
     Shown,
     /// Inside: the game's frame has a new size.
@@ -58,6 +59,9 @@ async fn answer(layer: &WeakEntity<Layer>, hwnd: HWND, ask: Ask, cx: &mut AsyncW
     let of_live = |window: HWND| live.is_some_and(|pid| foreground::owner(window) == pid);
     match (mode, ask) {
         (_, Ask::Extra(global)) => layer.update(cx, |_, cx| cx.emit(Pressed(global))),
+        (_, Ask::Speed(down)) => layer.update(cx, |layer, _| {
+            layer.fast = if down && layer.editing { layer.fast.saturating_add(1) } else { layer.fast.saturating_sub(1) };
+        }),
         // OFF: no ask brings the overlay, the tray's neither.
         (Mode::Window { .. }, Ask::Toggle | Ask::Enter) if off => Ok(()),
         (Mode::Window { armed }, Ask::Toggle | Ask::Enter) => {

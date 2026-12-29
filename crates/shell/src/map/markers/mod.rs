@@ -55,6 +55,7 @@ struct Body {
     marker: Marker,
     scale: u32,
     palette: MarkerPalette,
+    style: Option<client::map::world::Style>,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -74,20 +75,44 @@ pub struct Images {
 impl Images {
     /// One sprite at device resolution, including the picture once it loads.
     pub fn marker(&mut self, marker: Marker, icon: GroupIcon, scale: f32, palette: MarkerPalette, cx: &App) -> Option<Arc<RenderImage>> {
+        self.sprite(Body { marker, scale: scale.to_bits(), palette, style: None }, icon, cx)
+    }
+
+    pub fn world(
+        &mut self,
+        marker: Marker,
+        icon: GroupIcon,
+        scale: f32,
+        style: client::map::world::Style,
+        cx: &App,
+    ) -> Option<Arc<RenderImage>> {
+        let palette = MarkerPalette { dark: 0x080b12, light: 0xffffff, accent: 0x74ffe0 };
+        self.sprite(Body { marker, scale: scale.to_bits(), palette, style: Some(style) }, icon, cx)
+    }
+
+    fn sprite(&mut self, body: Body, icon: GroupIcon, cx: &App) -> Option<Arc<RenderImage>> {
+        let Body { marker, scale, palette, style } = body;
+        let scale = f32::from_bits(scale);
         let (head, emblem) = match icon {
             GroupIcon::Glyph(at, glyph) => (Head::Glyph(at), Emblem::Glyph(&glyph.path)),
             GroupIcon::Picture(face, _) => (Head::Picture(face.clone()), Emblem::Picture),
             GroupIcon::Pending | GroupIcon::Default => (Head::Default, Emblem::Default),
         };
-        let body = Body { marker, scale: scale.to_bits(), palette };
         self.made
             .entry(Key::Marker(body, head))
             .or_insert_with(|| {
                 let (width, height) = marker.look.pixels(scale);
-                let make = || render(&marker_svg(marker, emblem, palette), width, height, cx);
+                let make = || {
+                    let svg = match style {
+                        Some(style) => symbol::world_svg(marker, emblem, palette, style),
+                        None => marker_svg(marker, emblem, palette),
+                    };
+                    render(&svg, width, height, cx)
+                };
                 let GroupIcon::Picture(_, picture) = icon else { return make() };
                 let sprite = self.bodies.entry(body).or_insert_with(make).clone()?;
                 let shade = match (marker.look, marker.found) {
+                    _ if style.is_some() => Shade::Plain,
                     (Look::Selected, _) => Shade::Tint(marker.ink(palette)),
                     (_, true) => Shade::Gray,
                     _ => Shade::Plain,

@@ -54,13 +54,13 @@ impl Overlay {
             Global::ZoomOut => &self.zoom_out,
             Global::PinHere => &self.pin_plain,
             Global::PinShot => &self.pin_here,
-            // Younger than these files.
-            Global::PinThere | Global::PinPut => &None,
             Global::MarkNearby => &self.mark_nearby,
             Global::ShowNearby => &self.show_nearby,
             Global::TeleportNearby => &self.teleport_nearby,
             Global::TeleportBack => &self.teleport_back,
             Global::TrackNext => &self.track_next,
+            // Younger than these files.
+            _ => &None,
         }
     }
 

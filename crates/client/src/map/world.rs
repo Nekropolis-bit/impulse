@@ -17,6 +17,14 @@ pub const AIMS: [u8; 7] = [0, 5, 10, 15, 20, 25, 30];
 /// What the user may pick for `GameProfile::behind`, in metres; 0: as the camera's own way round the player tells.
 pub const BEHIND: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum Style {
+    #[default]
+    Medal,
+    Diamond,
+    Flag,
+}
+
 /// One for all games.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -28,11 +36,30 @@ pub struct Settings {
     pub most: u8,
     /// Pins whose height the map does not tell stand too, at the player's: all the user put on the map by hand.
     pub heightless: bool,
+    pub style: Style,
+    pub labels: bool,
+    pub hints: bool,
+    pub found: bool,
+    pub track: bool,
+    pub teleport: bool,
+    pub edit: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { on: true, radius: 100, most: 30, heightless: false }
+        Self {
+            on: true,
+            radius: 100,
+            most: 30,
+            heightless: false,
+            style: Style::Medal,
+            labels: true,
+            hints: true,
+            found: true,
+            track: true,
+            teleport: true,
+            edit: true,
+        }
     }
 }
 
@@ -53,6 +80,14 @@ pub fn closest<T>(here: Point, reach: f64, most: usize, pins: impl IntoIterator<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn older_maps_keep_density_and_gain_hints() {
+        let old: Settings = serde_json::from_str(r#"{"on":false,"radius":400,"most":10,"heightless":true}"#).unwrap();
+        assert_eq!(old, Settings { on: false, radius: 400, most: 10, heightless: true, ..Settings::default() });
+        let changed = Settings { hints: false, style: Style::Flag, ..old };
+        assert_eq!(serde_json::from_str::<Settings>(&serde_json::to_string(&changed).unwrap()).unwrap(), changed);
+    }
 
     #[test]
     fn the_nearest_that_show_stand_in_order() {

@@ -111,6 +111,21 @@ fn the_overlays_own_key_is_never_without_one() {
 }
 
 #[test]
+fn editing_keys_are_temporary_and_clash_on_rebind() {
+    let paths = temp_paths();
+    let mut store = Store::load(&paths);
+    for global in Global::EDIT {
+        assert!(!global.active(false, false) && !global.active(true, false) && global.active(false, true));
+    }
+    assert!(!store.choose(&Target::Global(Global::PinCancel), Choice::Unbound));
+    let left = Target::Global(Global::PinLeft);
+    assert!(!store.choose(&left, Choice::Bound(chord(&[4]))));
+    assert!(store.choose(&left, Choice::Bound(chord(&[0x27]))));
+    let clashes = Store::load(&paths).clashes([]);
+    assert_eq!(clashes[&left], [Target::Global(Global::PinRight)]);
+}
+
+#[test]
 fn the_key_that_puts_a_pin_may_be_a_lone_one_and_fires_as_the_player_runs() {
     let paths = temp_paths();
     let mut store = Store::load(&paths);

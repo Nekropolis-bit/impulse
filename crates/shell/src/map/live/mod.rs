@@ -23,7 +23,7 @@ use crate::{
     ui::text::content_locale,
 };
 pub use nearby::{Face, Nearby, Picture};
-pub use standing::Standing;
+pub use standing::{Ground, Standing};
 
 // Tile levels above the map's deepest: where the minimap starts and how far the wheel takes it.
 const ZOOM: f64 = 1.;

@@ -8,6 +8,8 @@ use model::{Map, Sprite, WorldAim, WorldDistance, WorldMark};
 
 use super::{
     atlas::{Atlas, Key, Part},
+    focus::camera_point,
+    hints::Hints,
     label::{self, UNDER},
 };
 use crate::{
@@ -25,6 +27,7 @@ const BESIDE: f32 = 8.;
 pub(super) struct Painter {
     pub scale: f32,
     map: Rc<Map>,
+    language: u64,
     pub images: Images,
     pub atlas: Atlas,
     /// Of PIN THERE's ring: its edge's, its line's and the middle one.
@@ -51,22 +54,41 @@ impl Painter {
         };
         let dots = (|| Some([dot(0)?, dot(1)?, dot(2)?]))();
         let number = number(&mut atlas, scale, cx);
-        Self { scale, map: map.clone(), images: Images::default(), atlas, dots, number, begun: false }
+        let language = cx.global::<crate::ui::text::Texts>().revision();
+        Self { scale, language, map: map.clone(), images: Images::default(), atlas, dots, number, begun: false }
     }
 
     /// What it made is for this frame of the game and this copy of the map, and there is room for more.
-    pub fn serves(&self, size: (u32, u32), map: &Rc<Map>) -> bool {
-        !self.atlas.full && self.scale == scale_of(size) && Rc::ptr_eq(&self.map, map)
+    pub fn serves(&self, size: (u32, u32), map: &Rc<Map>, cx: &App) -> bool {
+        !self.atlas.full
+            && self.scale == scale_of(size)
+            && self.holds(map)
+            && self.language == cx.global::<crate::ui::text::Texts>().revision()
+    }
+
+    pub fn holds(&self, map: &Rc<Map>) -> bool {
+        Rc::ptr_eq(&self.map, map)
     }
 
     /// `pins` are nearest first, the marks back to front. No `fit`: their places are the camera's already.
-    pub fn marks(&mut self, pins: &[Standing], fit: Option<&Fit>, cx: &App) -> Vec<WorldMark> {
+    pub fn marks(&mut self, pins: &[Standing], fit: Option<&Fit>, focus: Option<usize>, hints: Hints, cx: &App) -> Vec<WorldMark> {
         let begun = std::mem::replace(&mut self.begun, true);
-        // The nearest take their room first.
-        let mut marks: Vec<_> = pins.iter().map(|pin| self.pin(pin, fit, cx)).collect();
-        // These had all the room there is: a new atlas has no more, and the pins would blink.
+        // Reserve the frontmost pin first, even in a full atlas.
+        let mut front = Vec::new();
+        if let Some(index) = focus {
+            let pin = &pins[index];
+            front = self.pin(pin, fit, true, cx);
+            hints.draw(pin, camera_point(pin.at, fit), &mut self.atlas, self.scale, &mut front, cx);
+        }
+        let mut marks: Vec<_> = pins
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| Some(*i) != focus)
+            .map(|(_, pin)| self.pin(pin, fit, hints.settings.labels || pin.tracked, cx))
+            .collect();
         self.atlas.full &= begun;
         marks.reverse();
+        marks.push(front);
         marks.concat()
     }
 
@@ -76,15 +98,15 @@ impl Painter {
         self.dots.map(|[edge, line, middle]| WorldAim { at, edge, line, middle, distance, reach, button })
     }
 
-    fn pin(&mut self, pin: &Standing, fit: Option<&Fit>, cx: &App) -> Vec<WorldMark> {
-        let at = fit.map_or(pin.at.map(|at| at as f32), |fit| fit.to_camera(pin.at));
+    fn pin(&mut self, pin: &Standing, fit: Option<&Fit>, labeled: bool, cx: &App) -> Vec<WorldMark> {
+        let at = camera_point(pin.at, fit);
         let mark = |Part { corner, size }: Part, anchor: [f32; 2]| {
             let anchor = anchor.map(|at| at.round() as i16);
             WorldMark { at, sprite: Sprite { corner, size, anchor } }
         };
         let (left, top) = (pin.tip.0 as f32, pin.tip.1 as f32);
         let marker = self.atlas.part(Key::Marker(pin.marker.id), || Some(pin.marker.clone()));
-        let label = self.label(pin, cx);
+        let label = if labeled { self.label(pin, cx) } else { Vec::new() };
         let width: u16 = label.iter().map(|part| part.size[0]).sum();
         let above = top + (APART * self.scale).round() + label::height(self.scale) as f32;
         let mut along = (f32::from(width) / 2.).round();

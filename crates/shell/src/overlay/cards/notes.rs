@@ -174,6 +174,10 @@ impl Notes {
         self.show(Kind::World, Kind::World.id(), toast, TURN_SHOWS, cx);
     }
 
+    pub fn pin_notice(&mut self, message: Key, cx: &mut Context<Self>) {
+        self.push(Kind::World, edge_toast(t(cx, message)).icon(Icon::Pin.path()), cx);
+    }
+
     /// PIN THERE put nothing: the sky, or `why` it never will.
     pub fn world_nowhere(&mut self, why: Option<Key>, cx: &mut Context<Self>) {
         let toast = edge_toast(t(cx, key::OVERLAY_WORLD_NOWHERE)).icon(Icon::Pin.path());
@@ -186,7 +190,8 @@ impl Notes {
         let [puts, leaves] = [Global::PinPut, Global::PinThere].map(|global| key_text(self.layer.read(cx).key(global)));
         let detail = tf(cx, key::OVERLAY_WORLD_AIMING, &[("key", Arg::Str(&leaves))]);
         let toast = edge_toast(t(cx, key::MAP_PIN_THERE)).detail(detail).icon(Icon::Pin.path());
-        self.show(Kind::World, AIM, toast.trail(Trail::Key(puts)), AIM_SHOWS, cx);
+        // Its line stands: one that tells the time left is drawn anew with every frame.
+        self.show(Kind::World, AIM, toast.trail(Trail::Key(puts)).level(1.), AIM_SHOWS, cx);
     }
 
     pub fn aimed(&mut self, cx: &mut Context<Self>) {

@@ -1,4 +1,4 @@
-//! The app's own hotkeys: one set for every game, the overlay's key and the actions beside it.
+//! The app's own hotkeys, shared by every game.
 
 use model::{Key, Modifiers, mouse::RBUTTON};
 
@@ -20,75 +20,155 @@ pub enum Global {
     TeleportNearby,
     TeleportBack,
     TrackNext,
+    PinFound,
+    PinTrack,
+    PinTravel,
+    PinEdit,
+    PinLeft,
+    PinRight,
+    PinUp,
+    PinDown,
+    PinFar,
+    PinNear,
+    PinFast,
+    PinSave,
+    PinCancel,
+    PinDelete,
 }
 
 impl Global {
-    pub const ALL: [Global; 13] = [
-        Global::Overlay,
-        Global::Minimap,
-        Global::ZoomIn,
-        Global::ZoomOut,
-        Global::PinHere,
-        Global::PinShot,
-        Global::PinThere,
-        Global::PinPut,
-        Global::MarkNearby,
-        Global::ShowNearby,
-        Global::TeleportNearby,
-        Global::TeleportBack,
-        Global::TrackNext,
+    pub const ALL: [Global; 27] = [
+        Self::Overlay,
+        Self::Minimap,
+        Self::ZoomIn,
+        Self::ZoomOut,
+        Self::PinHere,
+        Self::PinShot,
+        Self::PinThere,
+        Self::PinPut,
+        Self::MarkNearby,
+        Self::ShowNearby,
+        Self::TeleportNearby,
+        Self::TeleportBack,
+        Self::TrackNext,
+        Self::PinFound,
+        Self::PinTrack,
+        Self::PinTravel,
+        Self::PinEdit,
+        Self::PinLeft,
+        Self::PinRight,
+        Self::PinUp,
+        Self::PinDown,
+        Self::PinFar,
+        Self::PinNear,
+        Self::PinFast,
+        Self::PinSave,
+        Self::PinCancel,
+        Self::PinDelete,
+    ];
+
+    pub const FOCUS: [Self; 4] = [Self::PinFound, Self::PinTrack, Self::PinTravel, Self::PinEdit];
+    pub const EDIT: [Self; 10] = [
+        Self::PinLeft,
+        Self::PinRight,
+        Self::PinUp,
+        Self::PinDown,
+        Self::PinFar,
+        Self::PinNear,
+        Self::PinFast,
+        Self::PinSave,
+        Self::PinCancel,
+        Self::PinDelete,
     ];
 
     pub const fn default_key(self) -> Key {
         let letter = match self {
-            Global::Overlay => b'O',
-            Global::Minimap => b'M',
-            // Plus and Minus of the main block.
-            Global::ZoomIn => 0xBB,
-            Global::ZoomOut => 0xBD,
-            Global::PinHere => b'P',
-            Global::PinShot => b'S',
-            Global::PinThere => b'X',
-            Global::PinPut => return Key::new(NONE, RBUTTON),
-            Global::MarkNearby => b'F',
-            Global::ShowNearby => b'N',
-            Global::TeleportNearby => b'T',
-            Global::TeleportBack => b'B',
-            Global::TrackNext => b'R',
+            Self::Overlay => b'O',
+            Self::Minimap => b'M',
+            Self::ZoomIn => 0xBB,
+            Self::ZoomOut => 0xBD,
+            Self::PinHere => b'P',
+            Self::PinShot => b'S',
+            Self::PinThere => b'X',
+            Self::PinPut => return Key::new(NONE, RBUTTON),
+            Self::MarkNearby => b'F',
+            Self::ShowNearby => b'N',
+            Self::TeleportNearby => b'T',
+            Self::TeleportBack => b'B',
+            Self::TrackNext => b'R',
+            Self::PinFound => b'G',
+            Self::PinTrack => b'K',
+            Self::PinTravel => b'J',
+            Self::PinEdit => b'E',
+            Self::PinLeft => return Key::new(NONE, 0x25),
+            Self::PinRight => return Key::new(NONE, 0x27),
+            Self::PinUp => return Key::new(NONE, 0x26),
+            Self::PinDown => return Key::new(NONE, 0x28),
+            Self::PinFar => return Key::new(NONE, 0x21),
+            Self::PinNear => return Key::new(NONE, 0x22),
+            Self::PinFast => return Key::new(NONE, 0xA0),
+            Self::PinSave => return Key::new(NONE, 0x0D),
+            Self::PinCancel => return Key::new(NONE, 0x1B),
+            Self::PinDelete => return Key::new(NONE, 0x2E),
         };
         Key::new(CTRL_SHIFT, letter)
     }
 
-    /// Never without a key: the only way into the overlay, and to put the pin PIN THERE shows.
     pub fn required(self) -> bool {
-        matches!(self, Global::Overlay | Global::PinPut)
+        matches!(self, Self::Overlay | Self::PinPut | Self::PinCancel)
     }
 
-    /// Bound only while PIN THERE is on, so it may be a lone key or a mouse button.
-    pub fn passing(self) -> bool {
-        self == Global::PinPut
+    pub fn active(self, aiming: bool, editing: bool) -> bool {
+        if self == Self::PinPut {
+            aiming
+        } else if Self::EDIT.contains(&self) {
+            editing
+        } else {
+            true
+        }
     }
 
     pub(super) fn key(self, vks: impl IntoIterator<Item = u8>) -> Option<Key> {
-        if self.passing() { Key::any(vks) } else { Key::from_vks(vks) }
+        if self == Self::PinPut {
+            Key::any(vks)
+        } else if Self::EDIT.contains(&self) {
+            // Plain keys work with the speed modifier. Raw mouse buttons can leak into the game.
+            Key::any(vks).filter(|key| key.button().is_none() && key.vks().count() == 1)
+        } else {
+            Key::from_vks(vks)
+        }
     }
 
     /// Its name in the files, kept across builds.
     pub fn name(self) -> &'static str {
         match self {
-            Global::Overlay => "overlay",
-            Global::Minimap => "minimap",
-            Global::ZoomIn => "zoom-in",
-            Global::ZoomOut => "zoom-out",
-            Global::PinHere => "pin-here",
-            Global::PinShot => "pin-shot",
-            Global::PinThere => "pin-there",
-            Global::PinPut => "pin-put",
-            Global::MarkNearby => "mark-nearby",
-            Global::ShowNearby => "show-nearby",
-            Global::TeleportNearby => "teleport-nearby",
-            Global::TeleportBack => "teleport-back",
-            Global::TrackNext => "track-next",
+            Self::Overlay => "overlay",
+            Self::Minimap => "minimap",
+            Self::ZoomIn => "zoom-in",
+            Self::ZoomOut => "zoom-out",
+            Self::PinHere => "pin-here",
+            Self::PinShot => "pin-shot",
+            Self::PinThere => "pin-there",
+            Self::PinPut => "pin-put",
+            Self::MarkNearby => "mark-nearby",
+            Self::ShowNearby => "show-nearby",
+            Self::TeleportNearby => "teleport-nearby",
+            Self::TeleportBack => "teleport-back",
+            Self::TrackNext => "track-next",
+            Self::PinFound => "pin-found",
+            Self::PinTrack => "pin-track",
+            Self::PinTravel => "pin-travel",
+            Self::PinEdit => "pin-edit",
+            Self::PinLeft => "pin-left",
+            Self::PinRight => "pin-right",
+            Self::PinUp => "pin-up",
+            Self::PinDown => "pin-down",
+            Self::PinFar => "pin-far",
+            Self::PinNear => "pin-near",
+            Self::PinFast => "pin-fast",
+            Self::PinSave => "pin-save",
+            Self::PinCancel => "pin-cancel",
+            Self::PinDelete => "pin-delete",
         }
     }
 }

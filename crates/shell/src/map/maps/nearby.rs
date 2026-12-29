@@ -22,6 +22,10 @@ impl Maps {
     /// The live game's TELEPORT HEIGHT, given to the live board first.
     pub fn teleport_nearby(&mut self, cx: &mut Context<Self>) {
         let Some((place, name)) = self.teleport_target(cx) else { return };
+        self.teleport_live(place, name, cx);
+    }
+
+    pub(super) fn teleport_live(&mut self, place: Place, name: SharedString, cx: &mut Context<Self>) {
         self.teleporting = Some(name);
         let game = self.runs.read(cx).live_run().map(|(game, _)| game.clone());
         let lift = game.and_then(|game| self.trainers.read(cx).game_profile(&game).teleport_lift).unwrap_or(0.);
@@ -75,13 +79,13 @@ impl Maps {
 
     /// The offer of `map`, one of the listed game's, where the big board holds it or may: another open map gives way
     /// only when `replace`.
-    fn reach(&self, map: &Ref, replace: bool, cx: &App) -> Option<usize> {
+    pub(super) fn reach(&self, map: &Ref, replace: bool, cx: &App) -> Option<usize> {
         let index = self.offers.iter().position(|offer| offer.id == *map)?;
         (replace || !self.is_open(cx) || self.holds(map, cx)).then_some(index)
     }
 
     /// Whether the big board holds `map` now, loaded or on its way.
-    fn hold(&mut self, map: &Ref, replace: bool, cx: &mut Context<Self>) -> bool {
+    pub(super) fn hold(&mut self, map: &Ref, replace: bool, cx: &mut Context<Self>) -> bool {
         let Some(index) = self.reach(map, replace, cx) else { return false };
         if !self.holds(map, cx) {
             if replace {

@@ -5,13 +5,17 @@ use std::sync::Arc;
 use gpui_kit::{ImageId, RenderImage, SharedString};
 use rustc_hash::FxHashMap as HashMap;
 
-const HEIGHT: u32 = 2048;
+/// All of it goes into the game with each new part, so it begins low and grows.
+const LOWEST: u32 = 256;
+const TALLEST: u32 = 2048;
 /// The game's sampler reaches a pixel beyond a part.
 const GAP: u32 = 1;
 
 #[derive(PartialEq, Eq, Hash)]
 pub(super) enum Key {
     Marker(ImageId),
+    Hint(model::Key, i18n::Key),
+    Corners(bool),
     Name(SharedString),
     Digit(char),
     End,
@@ -38,7 +42,7 @@ pub(super) struct Atlas {
 impl Atlas {
     /// Room for a hundred pins drawn `scale` times their size.
     pub fn new(scale: f32) -> Self {
-        let size = (if scale > 1.5 { 2048 } else { 1024 }, HEIGHT);
+        let size = (if scale > 1.5 { 2048 } else { 1024 }, LOWEST);
         let bgra = vec![0; (size.0 * size.1 * 4) as usize];
         Self { size, bgra, parts: HashMap::default(), at: (GAP, GAP), tall: 0, changed: false, full: false }
     }
@@ -69,9 +73,14 @@ impl Atlas {
             (self.at, self.tall) = ((GAP, self.at.1 + self.tall + GAP), 0);
         }
         let (left, top) = self.at;
-        if left + width + GAP > self.size.0 || top + height + GAP > self.size.1 {
+        let bottom = top + height + GAP;
+        if left + width + GAP > self.size.0 || bottom > TALLEST {
             self.full = true;
             return None;
+        }
+        if bottom > self.size.1 {
+            self.size.1 = bottom.next_power_of_two();
+            self.bgra.resize((self.size.0 * self.size.1 * 4) as usize, 0);
         }
         for (row, line) in image.as_bytes(0)?.chunks_exact(width as usize * 4).enumerate() {
             let from = ((top as usize + row) * self.size.0 as usize + left as usize) * 4;
@@ -110,6 +119,28 @@ mod tests {
         let texel = |x: usize, y: usize| &bgra[(y * 1024 + x) * 4..][..4];
         assert_eq!((texel(1, 1), texel(600, 20)), (&[51, 20, 0, 51][..], &[51, 20, 0, 51][..]));
         assert!([(0, 1), (601, 1), (1, 21), (601, 30)].into_iter().all(|(x, y)| texel(x, y) == [0; 4]));
+        assert!(atlas.fresh().is_none());
+    }
+
+    #[test]
+    fn it_grows_under_what_is_in_it() {
+        let mut atlas = Atlas::new(1.);
+        let mut put = |digit, height| atlas.part(Key::Digit(digit), || Some(image(1000, height, [255; 4]))).unwrap().corner;
+        assert_eq!([put('a', 200), put('b', 400)], [[1, 1], [1, 202]]);
+        let bgra = atlas.fresh().unwrap();
+        assert_eq!((atlas.size, bgra.len()), ((1024, 1024), 1024 * 1024 * 4));
+        assert_eq!([1, 200, 201, 202, 601, 602].map(|y| bgra[(y * 1024 + 1) * 4]), [255, 255, 0, 255, 255, 0]);
+    }
+
+    #[test]
+    fn returning_to_a_hint_needs_no_new_pixels() {
+        use crate::ui::key;
+        use client::bindings::Global;
+        let mut atlas = Atlas::new(2.);
+        let hint = || Key::Hint(Global::PinSave.default_key(), key::WORLD_SAVE);
+        let first = atlas.part(hint(), || Some(image(80, 50, [255; 4]))).unwrap();
+        assert!(atlas.fresh().is_some());
+        assert_eq!(atlas.part(hint(), || panic!("redrawn")).unwrap().corner, first.corner);
         assert!(atlas.fresh().is_none());
     }
 

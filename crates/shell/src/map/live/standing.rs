@@ -7,18 +7,22 @@ use client::map::{
     world::{Settings, closest},
 };
 use gpui_kit::{App, Entity, RenderImage, SharedString};
-use model::{Frame, Map};
+use model::{Frame, Map, Places, Ref};
 
 use super::LiveMap;
 use crate::{
     map::{
         board::{Place, plane},
-        markers::{Images, Look, Marker, MarkerPalette, TIP, appearance},
+        markers::{Images, Look, Marker, TIP, appearance},
     },
     run::{Fix, Tracker},
 };
 
 pub struct Standing {
+    pub place: Place,
+    pub tracked: bool,
+    pub found: bool,
+    pub teleport: bool,
     pub name: SharedString,
     /// In the coordinates of the map's places; at the player's height when the map does not tell its own.
     pub at: [f64; 3],
@@ -29,7 +33,22 @@ pub struct Standing {
     pub tip: (f64, f64),
 }
 
+/// What a pin put in the game goes on.
+#[derive(Clone, PartialEq)]
+pub struct Ground {
+    pub map: Ref,
+    pub places: Places,
+    pub frame: Frame,
+}
+
 impl LiveMap {
+    /// The map whose pins stand in the game now.
+    pub fn ground(&self, cx: &App) -> Option<Ground> {
+        let board = self.board.read(cx);
+        let map = board.map.ready()?;
+        Some(Ground { map: board.id()?.clone(), places: map.places, frame: map.frame.clone()? })
+    }
+
     /// How the map lies in the game, once that is known, and who tells where the player is on it.
     pub fn placing<'a>(&self, cx: &'a App) -> Option<(Option<&'a Frame>, &'a Entity<Tracker>)> {
         let board = self.board.read(cx);
@@ -43,7 +62,15 @@ impl LiveMap {
     }
 
     /// The tracked pin wherever it is and those the map shows around the `player`, nearest first.
-    pub fn standing(&self, player: Fix, settings: Settings, images: &mut Images, scale: f32, cx: &App) -> Vec<Standing> {
+    pub fn standing(
+        &self,
+        player: Fix,
+        settings: Settings,
+        images: &mut Images,
+        scale: f32,
+        draft: Option<(&Place, [f64; 3])>,
+        cx: &App,
+    ) -> Vec<Standing> {
         let board = self.board.read(cx);
         let Some((map, frame)) = board.map.ready().and_then(|map| Some((map, map.frame.as_ref()?))) else { return Vec::new() };
         let (listing, marks, routed) = (board.listing(map), board.marks(map), board.routed().map(|to| to.place));
@@ -61,11 +88,9 @@ impl LiveMap {
             .map(|pin| (frame.lies(plane(pin.at), pin.position), Place::Mine(pin.id.clone())));
         // `order` gives only those that show.
         let shows = |place: &Place| Some(place) != routed.as_ref() && !matches!(place, Place::Map(index) if !listing.shows(*index));
-        let around = closest(frame.to_map(here), settings.reach(frame), settings.most.into(), pins.chain(mine), shows);
-        let palette = MarkerPalette::of(cx);
-        let stand = |place: &Place| {
+        let mut stand = |place: &Place| {
             let to = board.locate(place)?;
-            let at = to.position.or_else(|| level.then(|| frame.to_game(to.at, frame.height(here))))?;
+            let at = draft.map(|(_, at)| at).or(to.position).or_else(|| level.then(|| frame.to_game(to.at, frame.height(here))))?;
             let look = if Some(place) == routed.as_ref() { Look::Selected } else { Look::Plain };
             let (marker, face) = match place {
                 Place::Map(index) => appearance(map, *index, to.found, look),
@@ -75,13 +100,21 @@ impl LiveMap {
                 }
             };
             Some(Standing {
+                place: place.clone(),
+                tracked: look == Look::Selected,
+                found: to.found,
+                teleport: board.can_teleport_to(place),
                 name: to.name.to_owned().into(),
                 at,
-                distance: route::course(frame, here, true, to.at, to.position).distance,
-                marker: images.marker(marker, board.icon(face.as_ref(), cx), scale, palette, cx)?,
+                distance: route::course(frame, here, true, to.at, Some(at)).distance,
+                marker: images.world(marker, board.icon(face.as_ref(), cx), scale, settings.style, cx)?,
                 tip: (TIP.0 * look.scale() * f64::from(scale), TIP.1 * look.scale() * f64::from(scale)),
             })
         };
+        if let Some((place, _)) = draft {
+            return stand(place).into_iter().collect();
+        }
+        let around = closest(frame.to_map(here), settings.reach(frame), settings.most.min(100).into(), pins.chain(mine), shows);
         routed.iter().chain(&around).filter_map(stand).collect()
     }
 }

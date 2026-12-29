@@ -9,7 +9,7 @@ use gpui_kit::{App, Context};
 use model::{Key, Places, Surface};
 
 use super::{Painter, Pins, WorldPins};
-use crate::ui::key;
+use crate::{map::Ground, ui::key};
 
 /// The overlay in the game looks for a frame with depth for a second or two itself; a game that draws nothing never answers.
 const WITHIN: Duration = Duration::from_secs(3);
@@ -19,7 +19,8 @@ const FARTHEST: f32 = 2000.;
 impl WorldPins {
     pub fn aim(&mut self, cx: &mut Context<Self>) {
         if self.aim.is_some() {
-            return self.end_aim(cx);
+            self.end_aim(cx);
+            return self.show(cx);
         }
         if self.layer.read(cx).is_over() {
             return;
@@ -32,9 +33,12 @@ impl WorldPins {
         }
         self.layer.update(cx, |layer, cx| layer.set_aiming(true, cx));
         self.notes.update(cx, |notes, cx| notes.aiming(cx));
+        if let Some(draft) = &mut self.edit {
+            draft.disarm();
+        }
         // Only to hear whether this game's depth is ever told.
         self.ask(false, cx);
-        self.draw_aim(cx);
+        self.show(cx);
     }
 
     pub fn put_there(&mut self, cx: &mut Context<Self>) {
@@ -85,7 +89,7 @@ impl WorldPins {
     pub(super) fn aimed(&self, cx: &App) -> Option<[u32; 2]> {
         let (width, height) = self.in_game.read(cx).scene()?.frame()?;
         let above = u32::from(self.trainers.read(cx).game_profile(self.runs.read(cx).live_game()?).aim.unwrap_or(0));
-        Some([width / 2, height / 2 - height * above / 100])
+        Some([width / 2, (height / 2).saturating_sub(height * above / 100)])
     }
 
     /// From the camera, in its units.
@@ -101,32 +105,45 @@ impl WorldPins {
     fn ask(&mut self, puts: bool, cx: &mut Context<Self>) {
         let scene = self.in_game.read(cx).scene();
         let Some(told) = scene.zip(self.aimed(cx)).map(|(scene, at)| scene.pick(at)) else { return self.end_aim(cx) };
+        let onto = self.live.read(cx).ground(cx);
         self.aim = Some(cx.spawn(async move |pins, cx| {
             let surface = match future::select(told, cx.background_executor().timer(WITHIN)).await {
                 Either::Left((surface, _)) => surface,
                 Either::Right(_) => Surface::Nothing,
             };
-            pins.update(cx, |pins, cx| pins.told(surface, puts, cx)).ok();
+            pins.update(cx, |pins, cx| pins.told(surface, puts, onto, cx)).ok();
         }));
     }
 
-    fn told(&mut self, surface: Surface, puts: bool, cx: &mut Context<Self>) {
+    fn told(&mut self, surface: Surface, puts: bool, onto: Option<Ground>, cx: &mut Context<Self>) {
         let never = surface == Surface::Unsupported;
-        let put = matches!(surface, Surface::Point(at) if puts && self.reaches(at, cx) && self.put(at, cx));
+        let put = matches!(surface, Surface::Point(at) if puts && self.reaches(at, cx) && onto.is_some_and(|onto| self.put(at, &onto, cx)));
         if put || never {
             self.end_aim(cx);
+            self.show(cx);
         }
         if never || puts && !put {
             self.notes.update(cx, |notes, cx| notes.world_nowhere(never.then_some(key::OVERLAY_WORLD_NO_DEPTH), cx));
         }
     }
 
-    fn put(&self, at: [f32; 3], cx: &mut Context<Self>) -> bool {
+    /// `onto`: the live map as the place was asked for. Another by now lies otherwise.
+    fn put(&mut self, at: [f32; 3], onto: &Ground, cx: &mut Context<Self>) -> bool {
+        if self.live.read(cx).ground(cx).as_ref() != Some(onto) {
+            return false;
+        }
         let fit = self.eye.read(cx).fit();
-        let place = |places| match places {
+        let place = match onto.places {
             Places::Camera => Some(at.map(f64::from)),
             Places::Trainer => fit.map(|fit| fit.to_game(at)),
         };
-        self.maps.update(cx, |maps, cx| maps.pin_at(place, cx))
+        let Some(at) = place else { return false };
+        let Some(draft) = &mut self.edit else { return self.maps.update(cx, |maps, cx| maps.pin_at(onto, at, cx)) };
+        let painter = self.pins.as_ref().and_then(|pins| pins.painter.as_ref());
+        if !self.live.read(cx).copy(cx).zip(painter).is_some_and(|(map, painter)| painter.holds(map)) {
+            return false;
+        }
+        draft.move_to(at);
+        true
     }
 }

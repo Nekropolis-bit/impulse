@@ -73,6 +73,8 @@ pub(super) struct Layer {
     keys: Vec<(Global, Key)>,
     // PIN THERE is on: its other key puts the pin.
     aiming: bool,
+    editing: bool,
+    fast: u8,
     asks: mpsc::UnboundedSender<Ask>,
     hwnd: Option<HWND>,
     watch: Option<Watch>,
@@ -138,6 +140,8 @@ impl Layer {
             playing: Playing::Idle,
             keys,
             aiming: false,
+            editing: false,
+            fast: 0,
             asks,
             hwnd,
             watch: None,
@@ -281,21 +285,41 @@ impl Layer {
         if self.in_game.read(cx).off() {
             return self.input.update(cx, |input, cx| input.bind_overlay(Vec::new(), cx));
         }
-        let bound = self.keys.iter().filter(|(global, _)| self.aiming || !global.passing()).map(|&(global, key)| {
-            let ask = if global == Global::Overlay { Ask::Toggle } else { Ask::Extra(global) };
+        let send = |ask| -> Action {
             let asks = self.asks.clone();
-            let press: Action = Arc::new(move || {
+            Arc::new(move || {
                 let _ = asks.unbounded_send(ask);
-            });
-            Bound { trigger: Trigger::of(key), scope: Scope::Hud, hide: false, action: press, release: None }
-        });
-        let bound = bound.collect();
+            })
+        };
+        let mut bound = Vec::new();
+        for &(global, key) in &self.keys {
+            if !global.active(self.aiming, self.editing) {
+                continue;
+            }
+            let (press, release) = match global {
+                Global::Overlay => (Ask::Toggle, None),
+                Global::PinFast => (Ask::Speed(true), Some(send(Ask::Speed(false)))),
+                _ => (Ask::Extra(global), None),
+            };
+            let binding = Bound { trigger: Trigger::of(key), scope: Scope::Hud, hide: false, action: send(press), release };
+            if global == Global::PinFast && key == global.default_key() {
+                let right = Key::new(model::Modifiers::default(), 0xA1);
+                bound.push(Bound { trigger: Trigger::of(right), ..binding.clone() });
+            }
+            bound.push(binding);
+        }
         self.input.update(cx, |input, cx| input.bind_overlay(bound, cx));
     }
 
     /// Binds PIN THERE's other key, a mouse button by default, only while it is waited for: the game loses it meanwhile.
     pub fn set_aiming(&mut self, on: bool, cx: &mut Context<Self>) {
         self.aiming = on;
+        self.bind_keys(cx);
+    }
+
+    fn set_editing(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.editing = on;
+        self.fast = 0;
         self.bind_keys(cx);
     }
 

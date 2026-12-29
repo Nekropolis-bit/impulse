@@ -13,6 +13,7 @@ mod pin_here;
 mod route;
 mod shared;
 mod sync;
+mod world;
 
 use std::{
     path::PathBuf,

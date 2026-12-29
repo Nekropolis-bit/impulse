@@ -7,7 +7,7 @@ use futures::future::{self, Either};
 use gpui_kit::{App, Context, Entity, SharedString};
 use model::{Frame, Places, Ref};
 
-use super::{Maps, MapsEvent};
+use super::{super::live::Ground, Maps, MapsEvent};
 use crate::{
     Load,
     run::{Fix, Tracker},
@@ -71,18 +71,15 @@ impl Maps {
         .detach();
     }
 
-    /// A pin at a place in the game's world, told as that map's `Places` are; whether one was put.
-    pub fn pin_at(&mut self, place: impl FnOnce(Places) -> Option<[f64; 3]>, cx: &mut Context<Self>) -> bool {
-        let target = self.pin_target(cx).and_then(|(_, map, frame)| {
-            let places = self.board.read(cx).map.ready()?.places;
-            Some((map, frame, place(places)?))
-        });
-        let Some((map, frame, at)) = target else {
-            log::warn!("PIN THERE: no map of the live game has the place");
+    /// A pin at `position` in the game's world, on the map it was aimed by: a closed board may hold another tab, an open one
+    /// gives way. Whether one was put.
+    pub fn pin_at(&mut self, Ground { map, frame, .. }: &Ground, position: [f64; 3], cx: &mut Context<Self>) -> bool {
+        let fix = Fix { position, height: true, bearing: None };
+        let Some(name) = self.hold(map, true, cx).then(|| self.put(map, frame, fix, None, cx)).flatten() else {
+            log::warn!("PIN THERE: the live map is not one the big board can take");
             return false;
         };
-        let Some(map) = self.put(&map, &frame, Fix { position: at, height: true, bearing: None }, None, cx) else { return false };
-        cx.emit(MapsEvent::Pinned { map, shot: None });
+        cx.emit(MapsEvent::Pinned { map: name, shot: None });
         true
     }
 

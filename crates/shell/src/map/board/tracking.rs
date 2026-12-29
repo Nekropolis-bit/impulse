@@ -95,6 +95,12 @@ impl Board {
         self._fixes = Some((lease, vec![fixes, turns]));
     }
 
+    /// With the board closed only the pins in the game ask for fixes: a teleport by them needs the height of now.
+    pub fn catch_up(&mut self, cx: &App) {
+        let fix = self.map.ready().and_then(|map| self.tracker()?.read(cx).on(map.frame.as_ref()?));
+        self.player = fix.or(self.player);
+    }
+
     /// The game's camera, on a map the user ties to the game by it.
     pub fn ties(&self, cx: &App) -> Option<Camera> {
         let ties = self.map.ready()?.places == Places::Camera && !self.id.as_ref().is_some_and(OwnMaps::holds);
