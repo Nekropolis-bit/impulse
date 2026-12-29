@@ -144,7 +144,7 @@ impl Board {
     fn unload(&mut self) {
         self.search.unload();
         (self.map, self.icons, self.settled) = (Load::Pending, None, false);
-        (self.card, self.waiting) = (None, None);
+        (self.card, self.waiting, self._fixes) = (None, None, None);
     }
 }
 

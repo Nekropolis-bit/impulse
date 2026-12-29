@@ -3,6 +3,8 @@
 
 mod board;
 mod card;
+#[cfg(test)]
+pub(crate) mod fixture;
 mod groups;
 mod keys;
 mod live;

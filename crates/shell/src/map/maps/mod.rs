@@ -380,10 +380,15 @@ impl Maps {
         self.board.update(cx, |board, cx| board.set_abilities(abilities, cx));
     }
 
-    /// The open map follows the live run of its game; the minimap the live run, wherever.
+    /// The open map follows the live run of its game, and a closed one that waits for the camera; the minimap the live run,
+    /// wherever.
     fn follow_board(&self, cx: &mut Context<Self>) {
-        let visible = self.is_open(cx) || self.board.read(cx).presenting;
-        let run = self.runs.read(cx).live_run().filter(|(game, _)| visible && self.game.as_ref() == Some(*game)).map(|(_, run)| run);
+        let board = self.board.read(cx);
+        let follows = |game: &GameId| {
+            let waits = board.awaits_camera() && board.game() == Some(game);
+            self.game.as_ref() == Some(game) && (self.is_open(cx) || board.presenting || waits)
+        };
+        let run = self.runs.read(cx).live_run().filter(|(game, _)| follows(game)).map(|(_, run)| run);
         self.board.update(cx, |board, cx| board.set_run(run, cx));
     }
 

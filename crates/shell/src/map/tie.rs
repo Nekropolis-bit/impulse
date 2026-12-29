@@ -39,16 +39,12 @@ impl TieBar {
             }));
             return Some(floating(cx).occlude().p(tk.u(1.)).child(tie));
         }
-        if !map.finds_player() || map.frame.is_some() {
+        if !board.awaits_camera() {
             return None;
         }
         let own = board.id().is_some_and(OwnMaps::holds);
-        let words = match self.maps.read(cx).places_told(cx) {
-            _ if own => key::MAP_OWN_WAITS,
-            _ if board.ties(cx).is_none() => key::MAP_TIE_WAITS,
-            Some(1) => key::MAP_TIE_AGAIN,
-            _ => key::MAP_TIE_FIRST,
-        };
+        let step = self.maps.read(cx).tie_step(cx).filter(|_| board.ties(cx).is_some());
+        let words = if own { key::MAP_OWN_WAITS } else { step.unwrap_or(key::MAP_TIE_WAITS) };
         let cancel = icon_button("map-tie-cancel", t(cx, key::CANCEL), icon(Icon::Close.path(), 11., tk.color.text_3), 26., cx);
         let cancel = cancel.on_press(cx.listener(|bar, _, window, cx| {
             window.focus(&bar.map, cx);

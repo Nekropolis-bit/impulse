@@ -59,6 +59,12 @@ impl Frame {
         (x * cos - y * sin, x * sin + y * cos)
     }
 
+    /// `turned` back, in game units along each axis.
+    fn unturned(&self, x: f64, y: f64) -> (f64, f64) {
+        let (x, y) = Self { turn: -self.turn, ..self.clone() }.turned(x, y);
+        (x / self.scale.0, y / self.scale.1)
+    }
+
     pub fn to_map(&self, position: [f64; 3]) -> Point {
         let (x, y) = self.turned(position[self.axes[0]] * self.scale.0, position[self.axes[1]] * self.scale.1);
         Point { x: self.origin.x + x, y: self.origin.y + y }
@@ -71,10 +77,10 @@ impl Frame {
 
     /// `height` is the game's up coordinate, which the plane does not hold.
     pub fn to_game(&self, at: Point, height: f64) -> [f64; 3] {
-        let (x, y) = Self { turn: -self.turn, ..self.clone() }.turned(at.x - self.origin.x, at.y - self.origin.y);
+        let (x, y) = self.unturned(at.x - self.origin.x, at.y - self.origin.y);
         let mut position = [0.; 3];
-        position[self.axes[0]] = x / self.scale.0;
-        position[self.axes[1]] = y / self.scale.1;
+        position[self.axes[0]] = x;
+        position[self.axes[1]] = y;
         position[self.axes[2]] = height;
         position
     }
@@ -90,11 +96,16 @@ impl Frame {
 
     /// From one point of the plane to another along the ground, in metres.
     pub fn apart(&self, from: Point, to: Point) -> f64 {
-        let [from, to] = [from, to].map(|at| self.to_game(at, 0.));
-        (0..3).map(|axis| (to[axis] - from[axis]).powi(2)).sum::<f64>().sqrt() / self.metre
+        self.apart_squared(from, to).sqrt()
     }
 
-    /// So many metres on the plane.
+    /// `apart` squared: enough to rank by. The axes may differ in scale, so a way on the plane tells no distance.
+    pub fn apart_squared(&self, from: Point, to: Point) -> f64 {
+        let (x, y) = self.unturned(to.x - from.x, to.y - from.y);
+        (x * x + y * y) / (self.metre * self.metre)
+    }
+
+    /// So many metres along the plane's x.
     pub fn span(&self, metres: f64) -> f64 {
         metres * self.metre * self.scale.0.abs()
     }
@@ -134,6 +145,17 @@ mod tests {
         let near = |way, angle: f64| frame.bearing(way).is_some_and(|told| (told - angle).abs() < 1e-12);
         assert!(near([0., 0., 1.], 0.) && near([1., 0.2, 0.], std::f64::consts::FRAC_PI_2));
         assert_eq!(frame.bearing([0.5, -0.8, 0.]), None);
+    }
+
+    #[test]
+    fn distances_go_by_each_axis_scale_however_the_picture_is_turned() {
+        for turn in [0., 0.7, -2.] {
+            let frame = Frame { turn, ..Frame::straight([2, 0, 1], Point { x: 0.5, y: 0.25 }, (0.001, -0.002)) };
+            let here = frame.to_map([0.; 3]);
+            for at in [[60., 5., 0.], [0., -9., -60.], [36., 0., 48.]] {
+                assert!((frame.apart(here, frame.to_map(at)) - 60.).abs() < 1e-9, "{turn}: {at:?}");
+            }
+        }
     }
 
     #[test]

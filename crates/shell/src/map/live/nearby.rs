@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use client::map::{
     media,
-    nearby::{Settings, nearest, within},
+    nearby::{Settings, nearest},
     state::Saved,
 };
 use gpui_kit::{Context, Entity, EntityId, Hsla, SharedString, Task, rgb};
@@ -95,10 +95,10 @@ impl Nearby {
             && toast.spot.map == *id
         {
             let listing = board.listing(map);
-            let here = map.frame.as_ref().zip(board.player()).map(|(frame, player)| (frame.to_map(player), self.settings.reach(frame)));
+            let here = map.frame.as_ref().zip(board.player()).map(|(frame, player)| (frame, frame.to_map(player)));
             let place = toast.spot.pin.place(map).filter(listing.unfound());
             let near = place.and_then(|place| toast_of(board, map, id, place));
-            match near.filter(|toast| here.is_none_or(|(here, reach)| within(toast.at, here, reach))) {
+            match near.filter(|toast| here.is_none_or(|(frame, here)| frame.apart(here, toast.at) <= self.settings.radius.into())) {
                 Some(toast) => {
                     if let Some(told) = self.told.iter_mut().find(|told| told.spot == toast.spot) {
                         told.at = toast.at;
@@ -180,11 +180,11 @@ impl Nearby {
             let board = self.board.read(cx);
             let (Load::Ready(map), Some(player), Some(id)) = (&board.map, board.player(), board.id()) else { return };
             let Some(frame) = &map.frame else { return };
-            let (here, reach) = (frame.to_map(player), self.settings.reach(frame));
+            let (here, radius) = (frame.to_map(player), f64::from(self.settings.radius));
             let saved = &board.saved;
-            self.told.retain(|told| within(told.at, here, 2. * reach));
+            self.told.retain(|told| frame.apart(here, told.at) <= 2. * radius);
             // A toast of the map the board showed before is gone with it.
-            if self.toast.as_ref().is_some_and(|toast| toast.spot.map == *id && within(toast.at, here, reach)) {
+            if self.toast.as_ref().is_some_and(|toast| toast.spot.map == *id && frame.apart(here, toast.at) <= radius) {
                 return;
             }
             let listing = board.listing(map);
@@ -192,7 +192,7 @@ impl Nearby {
             let fresh = |place: &Place| !told.iter().any(|told| told.spot.map == *id && told.spot.pin.is(map, place));
             let pins = map.pins.iter().enumerate().map(|(index, pin)| (frame.lies(pin.at, pin.position), Place::Map(index)));
             let mine = saved.pins().map(|pin| (frame.lies(plane(pin.at), pin.position), Place::Mine(pin.id.clone())));
-            let near = nearest(here, reach, pins.chain(mine), |place| fresh(place) && unfound(place));
+            let near = nearest(frame, here, radius, pins.chain(mine), |place| fresh(place) && unfound(place));
             near.and_then(|place| toast_of(board, map, id, place))
         };
         let Some(toast) = next else { return self.dismiss(cx) };

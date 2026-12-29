@@ -100,7 +100,7 @@ impl Runs {
         self.playing = Some(Playing { id, session, clock, eye, fitted: None, map, alone });
     }
 
-    /// Whether the camera tells the player's place in the trainer's coordinates (`Run::fitted`).
+    /// Whether the camera tells the player's place in the trainer's coordinates (`MapRun::fitted`).
     pub fn set_fitted(&mut self, on: bool, cx: &mut Context<Self>) {
         let Some(game) = &mut self.playing else { return };
         game.fitted = on.then(|| cx.new(|_| Tracker::eye()));

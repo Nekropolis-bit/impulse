@@ -65,7 +65,7 @@ pub enum RunEvent {
         on: Option<usize>,
     },
     Seen,
-    /// `Run::fitted` came or went.
+    /// `MapRun::fitted` came or went.
     Located,
     Refusals {
         run: RunId,
@@ -81,7 +81,7 @@ impl RunEvent {
 
 /// The live game as its maps follow it.
 #[derive(Clone)]
-pub struct Run {
+pub struct MapRun {
     /// Where the game's camera is, on maps in its coordinates; the overlay in the game looks for it while this is `wanted`.
     pub eye: Entity<Tracker>,
     /// The same camera in the trainer's coordinates, while no trainer tells the place but one has shown how they lie.
@@ -104,13 +104,13 @@ impl PartialEq for Attached {
     }
 }
 
-impl PartialEq for Run {
+impl PartialEq for MapRun {
     fn eq(&self, other: &Self) -> bool {
         (&self.eye, &self.fitted, &self.trainer) == (&other.eye, &other.fitted, &other.trainer)
     }
 }
 
-impl Run {
+impl MapRun {
     /// Who tells where the player is on `map`.
     pub fn tracker(&self, map: &Map) -> Option<&Entity<Tracker>> {
         match map.places {
@@ -135,7 +135,7 @@ impl Run {
     }
 }
 
-pub struct LiveRun<'a> {
+pub struct LiveSlot<'a> {
     pub id: RunId,
     pub sheet: SheetId,
     pub engine: &'a EngineId,
@@ -274,10 +274,10 @@ impl Runs {
         self.playing.as_ref().map(|game| &game.id)
     }
 
-    pub fn live_slots(&self) -> impl Iterator<Item = LiveRun<'_>> {
+    pub fn live_slots(&self) -> impl Iterator<Item = LiveSlot<'_>> {
         self.slots
             .iter()
-            .filter_map(|slot| Some(LiveRun { id: slot.id, sheet: slot.sheet, engine: &slot.engine, trainer: &slot.live()?.attached }))
+            .filter_map(|slot| Some(LiveSlot { id: slot.id, sheet: slot.sheet, engine: &slot.engine, trainer: &slot.live()?.attached }))
     }
 
     pub fn live_sheets<'a>(&self, cx: &'a App) -> impl Iterator<Item = (RunId, &'a Sheet)> {
@@ -289,10 +289,10 @@ impl Runs {
         self.live_game() == Some(game) && self.live_slots().any(|slot| slot.engine == engine)
     }
 
-    pub fn live_run(&self) -> Option<(&GameId, Run)> {
+    pub fn live_run(&self) -> Option<(&GameId, MapRun)> {
         let game = self.playing.as_ref()?;
         let trainer = game.map.and_then(|id| self.trainer(id)).map(|trainer| trainer.attached.clone());
-        Some((&game.id, Run { eye: game.eye.clone(), fitted: game.fitted.clone(), trainer }))
+        Some((&game.id, MapRun { eye: game.eye.clone(), fitted: game.fitted.clone(), trainer }))
     }
 
     fn slot(&self, id: RunId) -> Option<&Slot> {

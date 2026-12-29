@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     map::{Images, Standing},
-    ui::text::digits,
+    ui::text::{Texts, digits},
 };
 
 /// The game's height that shows the marks at their own size; a taller one shows them larger.
@@ -54,16 +54,13 @@ impl Painter {
         };
         let dots = (|| Some([dot(0)?, dot(1)?, dot(2)?]))();
         let number = number(&mut atlas, scale, cx);
-        let language = cx.global::<crate::ui::text::Texts>().revision();
+        let language = cx.global::<Texts>().revision();
         Self { scale, language, map: map.clone(), images: Images::default(), atlas, dots, number, begun: false }
     }
 
-    /// What it made is for this frame of the game and this copy of the map, and there is room for more.
-    pub fn serves(&self, size: (u32, u32), map: &Rc<Map>, cx: &App) -> bool {
-        !self.atlas.full
-            && self.scale == scale_of(size)
-            && self.holds(map)
-            && self.language == cx.global::<crate::ui::text::Texts>().revision()
+    /// What it made is for this frame of the game, this copy of the map and this `Texts::revision`, and there is room for more.
+    pub fn serves(&self, size: (u32, u32), map: &Rc<Map>, language: u64) -> bool {
+        !self.atlas.full && self.scale == scale_of(size) && self.holds(map) && self.language == language
     }
 
     pub fn holds(&self, map: &Rc<Map>) -> bool {
@@ -153,4 +150,23 @@ fn number(atlas: &mut Atlas, scale: f32, cx: &App) -> Option<([Sprite; 2], [Spri
     let digit = |digit| digit_part(atlas, digit, scale, cx).map(sprite);
     let digits: Vec<_> = digits(cx, "0123456789").chars().map(digit).collect::<Option<_>>()?;
     Some(([start, end].map(sprite), digits.try_into().ok()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::fixture::blank;
+
+    #[test]
+    fn a_resize_a_language_or_a_full_atlas_asks_for_new_marks_of_the_same_map() {
+        let (map, size) = (Rc::new(blank()), (1920, 1080));
+        let atlas = Atlas::new(1.);
+        let mut painter =
+            Painter { scale: 1., map: map.clone(), language: 1, images: Images::default(), atlas, dots: None, number: None, begun: false };
+        assert!(painter.serves(size, &map, 1) && painter.serves((1280, 720), &map, 1));
+        assert!(!painter.serves((2560, 1440), &map, 1) && !painter.serves(size, &map, 2));
+        painter.atlas.full = true;
+        assert!(!painter.serves(size, &map, 1) && painter.holds(&map));
+        assert!(!painter.holds(&Rc::new(blank())), "a new copy may lie otherwise");
+    }
 }

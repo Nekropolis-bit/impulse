@@ -4,7 +4,7 @@
 mod nearby;
 mod standing;
 
-use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use anyhow::Result;
 use client::{
@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use super::board::{Board, BoardEvent, Pinned, show};
 use crate::{
     Load,
-    run::{Run, Tracked},
+    run::{MapRun, Tracked},
     ui::text::content_locale,
 };
 pub use nearby::{Face, Nearby, Picture};
@@ -50,7 +50,7 @@ type Sources = (Arc<Registry>, Arc<OwnMaps>);
 pub struct LiveRun {
     pub game: GameId,
     pub offers: Vec<MapOffer>,
-    pub run: Run,
+    pub run: MapRun,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -84,6 +84,8 @@ pub struct LiveMap {
     // The player's place on the map is known now: not in menus and loading screens.
     placed: bool,
     zoom: f64,
+    // The pins last standing in the game.
+    around: RefCell<standing::Stood>,
     // The map's tracker.
     _tracked: Option<(EntityId, Subscription)>,
     _load: Task<()>,
@@ -108,17 +110,22 @@ impl LiveMap {
             }
         })
         .detach();
-        cx.subscribe(&board, |live, board, event: &BoardEvent, cx| match event {
-            BoardEvent::Installed { .. } => {
-                share(&board, &live.big, cx);
-                live.track(cx);
-                // The HUD may show it now, with the big board's state of the same map.
-                live.adopt(cx);
-                cx.notify();
+        cx.subscribe(&board, |live, board, event: &BoardEvent, cx| {
+            if event.changes_places() {
+                live.around.get_mut().forget();
             }
-            // The tracked pin's distance moves with the player.
-            BoardEvent::Moved { fix: true } if board.read(cx).route().is_some() => cx.emit(Walked),
-            _ => {}
+            match event {
+                BoardEvent::Installed { .. } => {
+                    share(&board, &live.big, cx);
+                    live.track(cx);
+                    // The HUD may show it now, with the big board's state of the same map.
+                    live.adopt(cx);
+                    cx.notify();
+                }
+                // The tracked pin's distance moves with the player.
+                BoardEvent::Moved { fix: true } if board.read(cx).route().is_some() => cx.emit(Walked),
+                _ => {}
+            }
         })
         .detach();
         let kept = Stored::<Kept>::load(paths.minimap());
@@ -136,6 +143,7 @@ impl LiveMap {
             prefer: None,
             placed: false,
             zoom,
+            around: RefCell::default(),
             _tracked: None,
             _load: Task::ready(()),
             _save: Task::ready(()),

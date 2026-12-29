@@ -6,7 +6,7 @@ use futures::{StreamExt, stream::BoxStream};
 use model::{Camera, Frame, Locale, Map, MapOffer, Places, Point, Ref, Snapshot};
 use serde::{Deserialize, Serialize};
 
-use super::{OwnMaps, from_above};
+use super::{File, OwnMaps, from_above};
 use crate::{
     Registry,
     library::GameId,
@@ -72,6 +72,14 @@ impl Bound {
     }
 }
 
+fn placed(file: &File, game: &GameId) -> impl Iterator<Item = MapOffer> {
+    let offer = |bound: &Bound| {
+        let Bound { name, revision, .. } = bound;
+        Some(MapOffer { id: Ref::parse(&bound.map)?, name: name.clone(), thumbnail: None, revision: revision.clone() })
+    };
+    live(&file.bound).filter(move |bound| bound.game.same_anywhere(game) && bound.frame().is_some()).filter_map(offer)
+}
+
 /// How a map is tied to the game.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tied {
@@ -89,15 +97,15 @@ impl OwnMaps {
         Some(Tied { places: Places::Camera, frame: bound.frame(), told: bound.places.len() })
     }
 
+    /// Whether `of` or `bound_of` has any.
+    pub fn any_of(&self, game: &GameId) -> bool {
+        let file = self.0.lock();
+        live(&file.maps).any(|own| own.game.same_anywhere(game)) || placed(&file, game).next().is_some()
+    }
+
     /// Those of `game` that place the player.
     pub fn bound_of(&self, game: &GameId) -> Vec<MapOffer> {
-        let file = self.0.lock();
-        let placed = live(&file.bound).filter(|bound| bound.game.same_anywhere(game) && bound.frame().is_some());
-        let offer = |bound: &Bound| {
-            let Bound { name, revision, .. } = bound;
-            Some(MapOffer { id: Ref::parse(&bound.map)?, name: name.clone(), thumbnail: None, revision: revision.clone() })
-        };
-        placed.filter_map(offer).collect()
+        placed(&self.0.lock(), game).collect()
     }
 
     /// The user goes to tell its places.
@@ -180,8 +188,10 @@ mod tests {
         tell(10_000., 20_000.);
         tell(13_000., 20_000.);
         assert_eq!((told(), maps.bound_of(&game)), (Some((1, false)), Vec::new()), "thirty metres on is the same place");
+        assert!(!maps.any_of(&game));
         tell(50_000., 40_000.);
         assert_eq!((told(), maps.bound_of(&game)), (Some((2, true)), vec![offer.clone()]));
+        assert!(maps.any_of(&game));
         let kept = OwnMaps::open(&paths, &registry);
         let off = || {
             let (at, drawn) = (kept.tied(&game, &offer.id).unwrap().frame.unwrap().to_map([90_000., 5_000., 0.]), point(90_000., 5_000.));

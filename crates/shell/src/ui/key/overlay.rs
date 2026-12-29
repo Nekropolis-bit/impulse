@@ -45,6 +45,7 @@ pub const OVERLAY_WORLD_UNFOUND: Key = Key("overlay-world-unfound");
 pub const OVERLAY_WORLD_UNFOUND_HELP: Key = Key("overlay-world-unfound-help");
 pub const OVERLAY_WORLD_TURN: Key = Key("overlay-world-turn");
 pub const OVERLAY_WORLD_FOUND: Key = Key("overlay-world-found");
+pub const OVERLAY_WORLD_TIE: Key = Key("overlay-world-tie");
 pub const OVERLAY_WORLD_AIMING: Key = Key("overlay-world-aiming");
 pub const OVERLAY_WORLD_NOWHERE: Key = Key("overlay-world-nowhere");
 pub const OVERLAY_WORLD_INSIDE: Key = Key("overlay-world-inside");

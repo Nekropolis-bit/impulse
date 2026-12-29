@@ -4,7 +4,7 @@
 use anyhow::Result;
 use client::map::own::OwnMaps;
 use gpui_kit::{App, Context, Entity, Task};
-use i18n::Arg;
+use i18n::{Arg, Key};
 use model::{Camera, Places, Point, Ref};
 
 use super::{Board, Maps, MapsEvent};
@@ -28,12 +28,17 @@ impl Maps {
     }
 
     pub(in crate::map) fn rename_own(&mut self, map: &Ref, name: &str, cx: &mut Context<Self>) {
-        self.own.rename(map, name);
-        self.own_edited(cx);
+        if self.own.rename(map, name) {
+            self.own_edited(cx);
+        }
     }
 
     pub(super) fn begin_own(&mut self, map: &Ref, camera: &Camera, cx: &mut Context<Self>) {
         if self.own.begin(map, camera) {
+            // A closed board takes no fresher copy: it loads one as it opens.
+            if !self.data_wanted(cx) && self.board.read(cx).id() == Some(map) {
+                self.board.update(cx, |board, _| board.forget());
+            }
             self.own_edited(cx);
         }
     }
@@ -89,6 +94,13 @@ impl Maps {
         let board = self.board.read(cx);
         board.map.ready().filter(|map| map.places == Places::Camera)?;
         Some(self.own.tied(board.game()?, board.id()?)?.told)
+    }
+
+    /// What the user does next to tie the open map to the game that runs, once the camera is found.
+    pub fn tie_step(&self, cx: &App) -> Option<Key> {
+        let board = self.board.read(cx);
+        let told = self.places_told(cx).filter(|_| board.running() && board.awaits_camera())?;
+        Some(if told == 1 { key::MAP_TIE_AGAIN } else { key::MAP_TIE_FIRST })
     }
 
     pub(super) fn stood(&mut self, map: &Ref, camera: &Camera, at: Point, cx: &mut Context<Self>) {

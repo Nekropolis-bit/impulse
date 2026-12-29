@@ -4,7 +4,7 @@ use std::{rc::Rc, sync::Arc};
 
 use client::map::{
     route,
-    world::{Settings, closest},
+    world::{Around, Settings, closest},
 };
 use gpui_kit::{App, Entity, RenderImage, SharedString};
 use model::{Frame, Map, Places, Ref};
@@ -41,6 +41,9 @@ pub struct Ground {
     pub frame: Frame,
 }
 
+/// By the settings, whether pins with no height stand, and the tracked one.
+pub(super) type Stood = Around<(Settings, bool, Option<Place>), Place>;
+
 impl LiveMap {
     /// The map whose pins stand in the game now.
     pub fn ground(&self, cx: &App) -> Option<Ground> {
@@ -73,7 +76,8 @@ impl LiveMap {
     ) -> Vec<Standing> {
         let board = self.board.read(cx);
         let Some((map, frame)) = board.map.ready().and_then(|map| Some((map, map.frame.as_ref()?))) else { return Vec::new() };
-        let (listing, marks, routed) = (board.listing(map), board.marks(map), board.routed().map(|to| to.place));
+        let (listing, routed) = (board.listing(map), board.routed().map(|to| to.place));
+        let marks = listing.marks();
         let (here, level) = (player.position, player.height && settings.heightless);
         let stands = |position: Option<[f64; 3]>| position.is_some() || level;
         let pins = map
@@ -114,7 +118,9 @@ impl LiveMap {
         if let Some((place, _)) = draft {
             return stand(place).into_iter().collect();
         }
-        let around = closest(frame.to_map(here), settings.reach(frame), settings.most.min(100).into(), pins.chain(mine), shows);
-        routed.iter().chain(&around).filter_map(stand).collect()
+        let (at, by) = (frame.to_map(here), (settings, level, routed.clone()));
+        let mut around = self.around.borrow_mut();
+        let around = around.chosen(frame, at, by, || closest(frame, at, &settings, pins.chain(mine), shows));
+        routed.iter().chain(around).filter_map(stand).collect()
     }
 }

@@ -125,6 +125,11 @@ impl Tracker {
         self.asking
     }
 
+    /// A map waits for the camera to lie in the game at all.
+    pub fn awaited(&self) -> bool {
+        self.leases.iter().filter_map(Weak::upgrade).any(|demand| demand.frame.is_none() && !demand.secondary)
+    }
+
     /// Answers came without the player: a menu, a loading screen.
     pub fn lost(&self) -> bool {
         self.failures >= GIVE_UP

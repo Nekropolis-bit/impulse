@@ -71,7 +71,8 @@ impl Card {
         let tk = tokens(cx);
         let reached = board.teleports(map) && place.destination(map, &board.saved).is_some();
         let teleport = reached.then(|| off(self.teleport(place.clone(), board, cx), board.teleport_off(board.can_teleport_to(place))));
-        let track = board.tracks(map).then(|| off(track(place.clone(), board, cx), (!board.running()).then_some(key::MAP_ROUTE_OFF)));
+        let track = (board.tracks(map) && board.trackable(place))
+            .then(|| off(track(place.clone(), board, cx), (!board.running()).then_some(key::MAP_ROUTE_OFF)));
         let first = h_flex().gap(tk.u(2.)).child(found(place.clone(), board, cx)).children(teleport);
         let here = board.ties(cx).and_then(|_| Some(here(board.locate(place)?.at, cx)));
         v_flex().gap(tk.u(2.)).child(first).children(track).children(here)

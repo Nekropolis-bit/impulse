@@ -17,7 +17,7 @@ impl Maps {
 
     /// `game` has maps that may place its player: its record's, or those the user made or tied to it.
     pub fn minimapped(&self, game: &GameId, cx: &App) -> bool {
-        self.library.read(cx).game(game).is_some_and(|game| !game.maps().is_empty()) || !self.placed_by_user(game).is_empty()
+        self.library.read(cx).game(game).is_some_and(|game| !game.maps().is_empty()) || self.own.any_of(game)
     }
 
     /// Those tied first: a map of the user's own always finds the player. In the revision known last.

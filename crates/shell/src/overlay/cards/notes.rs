@@ -100,6 +100,7 @@ impl Kind {
 pub(in crate::overlay) struct Notes {
     rail: Entity<EdgeToasts>,
     layer: Entity<Layer>,
+    maps: Entity<Maps>,
     settings: Entity<Settings>,
 }
 
@@ -137,7 +138,7 @@ impl Notes {
         .detach();
         cx.subscribe(maps, |notes, _, event: &MapsEvent, cx| notes.heard(event, cx)).detach();
         cx.subscribe(runs, |notes, runs, event: &RunEvent, cx| notes.changed(&runs, event, cx)).detach();
-        Self { rail, layer: layer.clone(), settings: settings.clone() }
+        Self { rail, layer: layer.clone(), maps: maps.clone(), settings: settings.clone() }
     }
 
     pub fn rail(&self) -> &Entity<EdgeToasts> {
@@ -157,6 +158,11 @@ impl Notes {
 
     /// It is found: in the place of `look_around`.
     pub fn world_found(&mut self, cx: &mut Context<Self>) {
+        if self.maps.read(cx).tie_step(cx).is_some() {
+            let hotkey = Trail::Key(key_text(Some(self.layer.read(cx).hotkey())));
+            let toast = edge_toast(t(cx, key::OVERLAY_WORLD_FOUND)).detail(t(cx, key::OVERLAY_WORLD_TIE));
+            return self.show(Kind::World, Kind::World.id(), toast.icon(Icon::Pin.path()).trail(hotkey), TURN_SHOWS, cx);
+        }
         let toast = edge_toast(t(cx, Kind::World.title())).detail(t(cx, key::OVERLAY_WORLD_FOUND)).icon(Icon::Pin.path());
         self.push(Kind::World, toast, cx);
     }

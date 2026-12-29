@@ -71,7 +71,7 @@ impl Maps {
     }
 
     /// The tracked pin may have been found, moved or deleted, or its map may have come in: read it again, and take the
-    /// next one when it is found, or stop when it is gone or the run ended.
+    /// next one when it is found, its copy when it is hidden, or stop when it is gone or the run ended.
     pub(super) fn reconcile(&mut self, cx: &mut Context<Self>) {
         let Some(tracked) = &self.tracked else { return };
         let spot = &tracked.spot;
@@ -81,19 +81,18 @@ impl Maps {
         // No board holding the map yet is no word on the pin.
         let Some(board) = self.holder(&spot.map, cx) else { return self.project(cx) };
         let board = board.read(cx);
-        let Some(here) = board.locate_at(&spot.pin, tracked.index(board)) else { return self.stop_tracking(cx) };
+        let here = board.locate_at(&spot.pin, tracked.index(board)).and_then(|pin| board.followed(&pin.place));
+        let Some(here) = here.and_then(|place| board.locate(&place)) else { return self.stop_tracking(cx) };
         let link = here.group_id(&board.saved, &board.layers);
+        let mut next = Some(here.place.clone());
         // With no fix there is no order to take the next by.
         if here.found
             && let Some(player) = self.player(board, cx)
         {
-            let next = board.next_unfound(player, link.as_ref(), Some(&here.place));
-            let Some(next) = next.and_then(|place| Tracked::at(board, &place)) else { return self.stop_tracking(cx) };
-            self.tracked = Some(next);
+            next = board.next_unfound(player, link.as_ref(), Some(&here.place));
         }
-        if let Some(tracked) = &mut self.tracked {
-            tracked.group = link;
-        }
+        let Some(tracked) = next.and_then(|place| Tracked::at(board, &place)) else { return self.stop_tracking(cx) };
+        self.tracked = Some(Tracked { group: link, ..tracked });
         self.project(cx);
         cx.notify();
     }

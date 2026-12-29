@@ -77,7 +77,8 @@ fn nudge(action: Global, fast: bool, camera: Camera, frame: &Frame, fit: Option<
 }
 
 impl WorldPins {
-    pub(super) fn reset(&mut self, cx: &mut Context<Self>) {
+    /// The draft goes unsaved, and no pin is under the crosshair.
+    pub(super) fn cancel_edit(&mut self, cx: &mut Context<Self>) {
         self.focus = None;
         if self.edit.take().is_some() {
             self.end_aim(cx);
@@ -120,12 +121,12 @@ impl WorldPins {
         let Some(draft) = &mut self.edit else { return };
         let map = self.live.read(cx).copy(cx);
         let painter = self.pins.as_ref().and_then(|p| p.painter.as_ref());
-        let Some(map) = map.filter(|map| painter.is_some_and(|p| p.holds(map))) else { return self.reset(cx) };
-        let Some(camera) = self.in_game.read(cx).scene().and_then(|scene| scene.camera()) else { return self.reset(cx) };
-        let Some(frame) = &map.frame else { return self.reset(cx) };
+        let Some(map) = map.filter(|map| painter.is_some_and(|p| p.holds(map))) else { return self.cancel_edit(cx) };
+        let Some(camera) = self.in_game.read(cx).scene().and_then(|scene| scene.camera()) else { return self.cancel_edit(cx) };
+        let Some(frame) = &map.frame else { return self.cancel_edit(cx) };
         let fit = self.eye.read(cx).fit().filter(|_| map.places == Places::Trainer);
         if map.places == Places::Trainer && fit.is_none() {
-            return self.reset(cx);
+            return self.cancel_edit(cx);
         }
         let step = nudge(action, self.layer.read(cx).fast > 0, camera, frame, fit);
         let change = draft.press(action, Instant::now(), step);
@@ -142,7 +143,7 @@ impl WorldPins {
                 self.notes.update(cx, |notes, cx| notes.pin_notice(message, cx));
             }
         }
-        self.reset(cx);
+        self.cancel_edit(cx);
     }
 }
 

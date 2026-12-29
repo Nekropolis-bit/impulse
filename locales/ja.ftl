@@ -1006,6 +1006,7 @@ overlay-mod-changed = チート項目の変更
 # overlay-world-unfound-help = { $key }, then map settings
 # overlay-world-turn = Look around for a few seconds
 # overlay-world-found = Camera found
+# overlay-world-tie = Open the map and mark where you stand
 # overlay-world-aiming = { $key } cancels
 # overlay-world-nowhere = Nothing to pin there
 # overlay-world-inside = Needs the In-game overlay mode

@@ -179,10 +179,14 @@ impl OwnMaps {
         id
     }
 
-    pub fn rename(&self, map: &Ref, name: &str) {
-        if Self::holds(map) {
-            self.0.lock().edit(|file| touch(&mut file.maps, map.id(), |own| own.name = name.to_owned()));
+    /// Whether it had another name: the same one again would go over a rename on another PC.
+    pub fn rename(&self, map: &Ref, name: &str) -> bool {
+        let mut file = self.0.lock();
+        let other = Self::holds(map) && live(&file.maps).any(|own| own.id == map.id() && own.name != name);
+        if other {
+            file.edit(|file| touch(&mut file.maps, map.id(), |own| own.name = name.to_owned()));
         }
+        other
     }
 
     pub fn delete(&self, map: &Ref) {
@@ -290,7 +294,7 @@ mod tests {
 
         let moved = GameId::parse("store:steam:1@c:\\g").unwrap();
         assert!(maps.moved(|from| (*from == game).then(|| moved.clone())) && !maps.moved(|_| None));
-        maps.rename(&id, "Cellar");
+        assert!(maps.rename(&id, "Cellar") && !maps.rename(&id, "Cellar"));
         let kept = OwnMaps::open(&paths, &registry);
         assert_eq!(kept.of(&moved).iter().map(|offer| (&offer.id, offer.name.as_str())).collect::<Vec<_>>(), [(&id, "Cellar")]);
         kept.delete(&id);

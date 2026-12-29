@@ -33,7 +33,7 @@ use model::{Camera, Failure, Icon, Locale, Map, Point, Ref};
 use super::{markers::GroupIcon, pictures::icons::Icons, screen::MapScreen};
 use crate::{
     Load,
-    run::{Fix, Lease, Run},
+    run::{Fix, Lease, MapRun},
 };
 pub use groups::{GroupEdit, Home};
 pub use load::show;
@@ -136,7 +136,7 @@ pub struct Board {
     /// The place whose card is open.
     pub card: Option<Place>,
     draft: Option<(Rc<str>, PinEdit)>,
-    run: Option<Run>,
+    run: Option<MapRun>,
     // Queued moves hold only a weak reference to this run's generation.
     run_id: Arc<u32>,
     pub(super) route_id: u32,
@@ -168,7 +168,7 @@ pub struct Board {
     waiting: Option<Then>,
     // What `Maps` tracks, as this board draws it.
     route: Option<course::Route>,
-    _fixes: Option<(Option<Lease>, Vec<Subscription>)>,
+    _fixes: Option<(Lease, Vec<Subscription>)>,
 }
 
 impl Board {

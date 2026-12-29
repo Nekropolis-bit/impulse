@@ -6,7 +6,7 @@ use image::{Frame as ImageFrame, RgbaImage};
 use model::{Category, Group, Level};
 
 use super::*;
-use crate::map::stage::pins::pin;
+use crate::map::fixture::{blank, pin};
 
 fn image() -> Arc<RenderImage> {
     Arc::new(RenderImage::new([ImageFrame::new(RgbaImage::new(26, 38))]))
@@ -23,14 +23,7 @@ fn fixture(count: usize) -> (Map, Board) {
                 p
             })
             .collect(),
-        tile_sets: vec![],
-        background: 0,
-        regions: vec![],
-        labels: vec![],
-        frame: None,
-        places: model::Places::Trainer,
-        teleport: false,
-        unfinished: false,
+        ..blank()
     };
     let mut board = Board::new(Paths::new(""), Default::default());
     board.layers = Rc::new(Layers::new(&map, &board.saved));
@@ -40,7 +33,7 @@ fn fixture(count: usize) -> (Map, Board) {
 fn refresh(batch: &mut Batch, map: &Map, board: &Board) {
     let listing = board.listing(map);
     let pins = pins::markers(&map.pins, |i| listing.shows(i), |i| board.saved.found(&map.pins[i].id), Grouping::Apart);
-    batch.refresh(Some(&pins), Some(&listing.marks()));
+    batch.refresh(map, Some(&pins), Some(&listing.marks()));
 }
 
 fn snapshot(map: &Map, board: &Board) -> Batch {
@@ -166,6 +159,25 @@ fn personal_edits_mask_old_copies_until_the_next_snapshot() {
     assert_eq!(draws, 3);
 }
 
+#[test]
+fn a_mended_tie_moves_the_pins_put_in_the_game_and_leaves_those_put_by_hand() {
+    let (mut map, mut board) = fixture(256);
+    let tie = |x| model::Frame::straight([0, 2, 1], Point { x, y: 0. }, (0.01, 0.01));
+    (map.places, map.frame) = (model::Places::Camera, Some(tie(0.)));
+    let put = [10., 7., 20.];
+    let saved = Rc::make_mut(&mut board.saved);
+    saved.add_pin(tie(0.).to_map(put), Some(put), "Stood".into(), None);
+    saved.add_pin(Point { x: 0.3, y: 0.3 }, None, "Drawn".into(), None);
+    let mut batch = snapshot(&map, &board);
+    map.frame = Some(tie(0.5));
+    refresh(&mut batch, &map, &board);
+    assert!(!batch.buffer.is_visible(256) && batch.buffer.is_visible(257));
+    let mended = snapshot(&map, &board);
+    assert_eq!([256, 257].map(|i| mended.buffer.instances()[i].position), [[0.6, 0.2], [0.3, 0.3]]);
+    map.places = model::Places::Trainer;
+    assert_eq!(snapshot(&map, &board).buffer.instances()[256].position, [0.1, 0.2], "a source's map is drawn as saved");
+}
+
 fn collect(layer: &Layer, buffer: &SpriteBuffer, transient: [Option<usize>; 2]) -> (Vec<Place>, usize) {
     let mut order = Vec::new();
     let mut draws = 0;
@@ -188,7 +200,7 @@ fn grouping_does_not_hide_personal_pins_or_resolve_clustered_art() {
     let held = batch.buffer.instances().as_ptr();
     board.search("visible");
     let marks = board.marks(&map);
-    batch.refresh(None, Some(&marks));
+    batch.refresh(&map, None, Some(&marks));
     let (mut drawn, _) = collect(&batch.marks, &batch.buffer, [None; 2]);
     assert_eq!(drawn, [Place::Mine(other)]);
     drawn.push(Place::Mine(open.clone()));

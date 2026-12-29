@@ -2,14 +2,14 @@
 
 use std::rc::Rc;
 
-use model::{Frame, Map, Pin, Point};
+use model::{Frame, Map, Pin, Places, Point};
 use serde::{Deserialize, Serialize};
 
 use super::{
     IconRef, Link, Saved, pack_of, palette,
     records::{delete, stamp, touch},
 };
-use crate::storage;
+use crate::{map::plane, storage};
 
 /// A pin of the user's own. One with a game `position` is there and `at` shows it; one without is at `at`.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -67,6 +67,15 @@ impl UserPin {
         match &self.origin {
             Some(Origin::Clone(id)) => Some(id),
             None => None,
+        }
+    }
+
+    /// Where `map` shows it. The user may mend their tie of a map after the pin was put: its place in the game is the truth then.
+    pub fn drawn_on(&self, map: &Map) -> Point {
+        let at = plane(self.at);
+        match &map.frame {
+            Some(frame) if map.places == Places::Camera => frame.lies(at, self.position),
+            _ => at,
         }
     }
 }

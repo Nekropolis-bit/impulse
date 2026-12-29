@@ -152,11 +152,11 @@ impl Stage {
         let mut snapshot =
             Snapshot::get(self.shown.snapshot.take(), map, &shot.marks, self.board.read(cx), look.palette, window.scale_factor());
         let markers = self.markers(map, &camera, Some(&snapshot), cx);
-        let mut gpu = snapshot.prepare(self, camera, &shot.marks, cx);
+        let mut gpu = snapshot.prepare(self, map, camera, &shot.marks, cx);
         let mut frame = Frame { bounds: self.bounds, area: self.size(), camera, palette: look.palette, window, declined: false };
         self.paint_pins(shot, &markers, gpu.as_deref_mut(), &mut frame, cx);
         let moving = self.moving(&camera);
-        self.paint_marks(&shot.marks, shot.mark.as_ref(), moving.as_ref(), gpu, &mut frame, cx);
+        self.paint_marks(shot, moving.as_ref(), gpu, &mut frame, cx);
         if frame.declined {
             snapshot.decline();
         }
@@ -166,7 +166,7 @@ impl Stage {
         }
         let pins = markers.iter().filter(|marker| marker.count == 1).filter_map(|marker| Some((marker.at, map.pins[marker.pin].position?)));
         let marks = shot.marks.order(shot.mark.as_deref());
-        let marks = marks.filter_map(|mark| Some((drawn_at(mark, moving.as_ref()), mark.position?)));
+        let marks = marks.filter_map(|mark| Some((drawn_at(map, mark, moving.as_ref()), mark.position?)));
         self.paint_rises(map, pins.chain(marks), &camera, look, window, cx);
     }
 

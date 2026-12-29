@@ -1,5 +1,5 @@
-//! The game's camera, which the overlay in the game looks for in its memory while someone goes by it (`Run::eye`,
-//! `Run::fitted`): those trackers hear where it is, the trainer's which way it looks. Here is also learned where the
+//! The game's camera, which the overlay in the game looks for in its memory while someone goes by it (`MapRun::eye`,
+//! `MapRun::fitted`): those trackers hear where it is, the trainer's which way it looks. Here is also learned where the
 //! trainer's places lie in the camera's world.
 
 use std::time::Duration;
@@ -20,7 +20,7 @@ use crate::{
         cards::notes::Notes,
         in_game::{InGame, InGameEvent},
     },
-    run::{GameEvent, Run, Runs, Tracked, Tracker},
+    run::{GameEvent, MapRun, Runs, Tracked, Tracker},
     trainer::Trainers,
     ui::key,
 };
@@ -54,7 +54,7 @@ pub(in crate::overlay) struct Eye {
 /// The live game's.
 struct Seeing {
     game: GameId,
-    run: Run,
+    run: MapRun,
     fit: Option<Fit>,
     fitting: Fitting,
     // Where the player is from the camera, and what tells it.
@@ -85,6 +85,11 @@ impl Seeing {
     /// Someone goes by the camera.
     fn wanted(&self, cx: &App) -> bool {
         self.run.eyes().any(|eye| eye.read(cx).wanted())
+    }
+
+    /// A map shows nobody until it is found, and says so: its user goes to look around.
+    fn awaited(&self, cx: &App) -> bool {
+        self.run.eyes().any(|eye| eye.read(cx).awaited())
     }
 
     /// The trainer, while someone goes by the places it tells.
@@ -139,9 +144,8 @@ impl Eye {
         // The HUD takes no note: one it held back shows after it.
         cx.observe(layer, |eye, layer, cx| {
             let over = layer.read(cx).is_over();
-            let left = std::mem::replace(&mut eye.over, over) && !over;
-            if left && eye.search().is_some_and(|search| search.turning) {
-                eye.notes.update(cx, |notes, cx| notes.look_around(cx));
+            if std::mem::replace(&mut eye.over, over) && !over {
+                eye.returned(cx);
             }
         })
         .detach();
@@ -155,6 +159,20 @@ impl Eye {
             seeing: None,
             blind: false,
             over: false,
+        }
+    }
+
+    /// The user goes back into the game: a map that waits for the camera has them look around, also after none was found.
+    fn returned(&mut self, cx: &mut Context<Self>) {
+        let awaited = self.seeing.as_ref().is_some_and(|seeing| seeing.awaited(cx));
+        if awaited && self.search().is_some_and(|search| search.camera == Camera::Unfound) {
+            self.rest(cx);
+            self.settle(cx);
+        }
+        let Some(search) = self.seeing.as_mut().and_then(|seeing| seeing.search.as_mut()) else { return };
+        search.turning |= awaited && search.camera == Camera::Looked;
+        if search.turning {
+            self.notes.update(cx, |notes, cx| notes.look_around(cx));
         }
     }
 
@@ -242,14 +260,15 @@ impl Eye {
         let wanted = seeing.wanted(cx);
         match &seeing.search {
             None if wanted && seeing.plays(cx) => self.look(false, cx),
-            Some(_) if !wanted => self.rest(cx),
-            // In a menu or a loading screen the camera found goes on, but none is looked for.
-            Some(search) if seeing.left(cx) && search.camera != Camera::Found => self.rest(cx),
+            // One found is cheap to follow, and only play finds it anew: a map opened later shows the player at once.
+            Some(search) if search.camera == Camera::Found => {}
+            // Nor is it looked for in a menu or a loading screen.
+            Some(_) if !wanted || seeing.left(cx) => self.rest(cx),
             _ => {}
         }
     }
 
-    fn open(&self, game: GameId, run: Run, cx: &mut Context<Self>) -> Seeing {
+    fn open(&self, game: GameId, run: MapRun, cx: &mut Context<Self>) -> Seeing {
         let mut trackers: Vec<_> = run.eyes().map(|own| cx.observe(own, |eye, _, cx| eye.settle(cx))).collect();
         if let Some(tracker) = run.told() {
             trackers.push(cx.observe(tracker, |eye, _, cx| eye.settle(cx)));
@@ -312,7 +331,9 @@ impl Eye {
     }
 
     fn sighted(&mut self, sight: Sight, cx: &mut Context<Self>) {
-        let Some(Seeing { game, search: Some(search), .. }) = &mut self.seeing else { return };
+        let Some(seeing) = &mut self.seeing else { return };
+        let awaited = seeing.awaited(cx);
+        let Seeing { game, search: Some(search), .. } = seeing else { return };
         log::debug!("the game's camera: {sight:?}");
         match sight {
             Sight::Turn => {
@@ -322,7 +343,7 @@ impl Eye {
             Sight::Found => {
                 search.camera = Camera::Found;
                 // Else nobody was asked, and nobody waits.
-                if std::mem::take(&mut search.turning) {
+                if std::mem::take(&mut search.turning) || awaited {
                     self.notes.update(cx, |notes, cx| notes.world_found(cx));
                 }
             }

@@ -24,9 +24,10 @@ impl Maps {
 
     pub fn track_live(&mut self, place: &Place, cx: &mut Context<Self>) {
         let board = self.live_map.read(cx).board.read(cx);
-        if board.routed().is_some_and(|pin| pin.place == *place) {
-            self.stop_tracking(cx);
-        } else if board.locate(place).is_some_and(|pin| !pin.found)
+        if board.is_tracked(place) {
+            return self.stop_tracking(cx);
+        }
+        if board.locate(place).is_some_and(|pin| !pin.found)
             && let Some(tracked) = Tracked::at(board, place)
         {
             self.track(tracked, cx);

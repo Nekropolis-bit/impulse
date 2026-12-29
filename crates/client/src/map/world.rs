@@ -3,8 +3,6 @@
 use model::{Frame, Point};
 use serde::{Deserialize, Serialize};
 
-use super::nearby::squared;
-
 /// What the user may pick for `Settings::radius`, in metres.
 pub const RADII: [u16; 6] = [25, 50, 100, 200, 400, 800];
 
@@ -63,18 +61,44 @@ impl Default for Settings {
     }
 }
 
-impl Settings {
-    pub fn reach(&self, frame: &Frame) -> f64 {
-        frame.span(self.radius.into())
-    }
-}
-
-/// The `most` nearest of `pins` within `reach` of `here`, nearest first; `keep` is asked only of those that could be among them.
-pub fn closest<T>(here: Point, reach: f64, most: usize, pins: impl IntoIterator<Item = (Point, T)>, keep: impl Fn(&T) -> bool) -> Vec<T> {
-    let distance = |(at, pin): (Point, T)| Some((squared(at, here), pin)).filter(|(distance, _)| *distance <= reach * reach);
+/// Those of `pins` within `Settings::radius` of `here`, the `most` nearest, nearest first; `keep` is asked only of those that
+/// could be among them.
+pub fn closest<T>(
+    frame: &Frame,
+    here: Point,
+    settings: &Settings,
+    pins: impl IntoIterator<Item = (Point, T)>,
+    keep: impl Fn(&T) -> bool,
+) -> Vec<T> {
+    let (radius, most) = (f64::from(settings.radius), settings.most.min(100).into());
+    let distance = |(at, pin): (Point, T)| Some((frame.apart_squared(here, at), pin)).filter(|(far, _)| *far <= radius * radius);
     let mut near: Vec<_> = pins.into_iter().filter_map(distance).collect();
     near.sort_by(|(a, _), (b, _)| a.total_cmp(b));
     near.into_iter().map(|(_, pin)| pin).filter(keep).take(most).collect()
+}
+
+/// Metres. The pins around change little while the player goes no farther.
+const STILL: f64 = 1.;
+
+/// What was chosen around the player and `by` what: choosing looks at every pin of the map.
+pub struct Around<K, T>(Option<(Point, K, Vec<T>)>);
+
+impl<K, T> Default for Around<K, T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<K: PartialEq, T> Around<K, T> {
+    /// The pins changed.
+    pub fn forget(&mut self) {
+        self.0 = None;
+    }
+
+    pub fn chosen(&mut self, frame: &Frame, here: Point, by: K, choose: impl FnOnce() -> Vec<T>) -> &[T] {
+        let kept = self.0.take().filter(|(at, was, _)| *was == by && frame.apart(*at, here) < STILL);
+        &self.0.insert(kept.unwrap_or_else(|| (here, by, choose()))).2
+    }
 }
 
 #[cfg(test)]
@@ -91,9 +115,38 @@ mod tests {
 
     #[test]
     fn the_nearest_that_show_stand_in_order() {
-        let here = Point { x: 0.5, y: 0.5 };
-        let pins = |count: u32| (0..count).rev().map(|n| (Point { x: 0.5 + f64::from(n) * 1e-4, y: 0.5 }, n));
-        assert_eq!(closest(here, 4.5e-4, 9, pins(9), |n| n % 2 == 0), [0, 2, 4]);
-        assert_eq!(closest(here, 1., 30, pins(99), |_| true), (0..30).collect::<Vec<_>>());
+        let frame = Frame::straight([0, 1, 2], Point { x: 0.5, y: 0.5 }, (1e-4, -1e-4));
+        let here = frame.to_map([0.; 3]);
+        let pins = |count: u32| (0..count).rev().map(|n| (frame.to_map([f64::from(n), 0., 0.]), n));
+        let settings = |radius, most| Settings { radius, most, ..Settings::default() };
+        assert_eq!(closest(&frame, here, &settings(5, 9), pins(9), |n| n % 2 == 0), [0, 2, 4]);
+        assert_eq!(closest(&frame, here, &settings(100, 30), pins(99), |_| true), (0..30).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_pins_are_looked_through_anew_only_for_a_step_another_choice_or_other_pins() {
+        let frame = Frame::straight([0, 1, 2], Point { x: 0.5, y: 0.5 }, (1e-4, -1e-4));
+        let (mut around, mut looks) = (Around::default(), 0);
+        for (x, by, forget, told) in
+            [(0., 'a', false, 1), (0.6, 'a', false, 1), (1.2, 'a', false, 2), (1.2, 'b', false, 3), (1.2, 'b', true, 4)]
+        {
+            if forget {
+                around.forget();
+            }
+            around.chosen(&frame, frame.to_map([x, 0., 0.]), by, || {
+                looks += 1;
+                vec![0]
+            });
+            assert_eq!(looks, told, "{x} {by}");
+        }
+    }
+
+    #[test]
+    fn unequal_axes_neither_cut_nor_reorder_the_pins() {
+        for turn in [0., 0.7] {
+            let frame = Frame { turn, ..Frame::straight([2, 0, 1], Point { x: 0.5, y: 0.25 }, (0.001, -0.002)) };
+            let pins = [([0., 0., 80.], 'x'), ([60., 0., 0.], 'y'), ([110., 0., 0.], 'f')].map(|(at, pin)| (frame.to_map(at), pin));
+            assert_eq!(closest(&frame, frame.to_map([0.; 3]), &Settings::default(), pins, |_| true), ['y', 'x']);
+        }
     }
 }

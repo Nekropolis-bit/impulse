@@ -21,6 +21,7 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 
 ### Map state
 - A record's delete is a tombstone a later sync or import carries, never a removal; a removed pack is a tombstone first; an account import only adds. Change a pin only through `PinEdit`, `move_pin`, `place_pin`, `delete_pin`.
+- A user's pin is drawn at `UserPin::drawn_on`, never at its `at`: a tie may be mended after the pin was put, and a mended tie never rewrites pins, which sync.
 - A pack is a layer, keyed `<pack id>/<id>` in memory, never written into My map's files; its file is replaced whole. `Pack::parse` runs wherever a pack is read, reads are bounded, and a media file is kept only if its bytes are its name's.
 - One writer per map across threads: `state::claim` (never waits); a board that holds the map merges in memory instead.
 - Sync merges, it never overwrites: each PC writes only its own bundle and merges the others' (last stamp wins, a delete at an equal one); a bundle of a newer `v` is left as it is; the `Cursor` moves on only after a merge is on disk. A file no map names leaves the store only after `GRACE_MS`, in a round that took everything whole.

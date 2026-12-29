@@ -25,6 +25,7 @@ use crate::{
     run::{GameEvent, Lease, Runs, Tracker},
     settings::Settings,
     trainer::Trainers,
+    ui::text::Texts,
 };
 pub(super) use eye::Eye;
 use eye::EyeEvent;
@@ -86,7 +87,7 @@ impl WorldPins {
         .detach();
         cx.subscribe(eye, |pins, _, event: &EyeEvent, cx| match event {
             EyeEvent::Opened => {
-                pins.reset(cx);
+                pins.cancel_edit(cx);
                 if let Some(pins) = &mut pins.pins {
                     pins.painter = None;
                 }
@@ -102,7 +103,7 @@ impl WorldPins {
         cx.observe(settings, |pins, _, cx| pins.settle(cx)).detach();
         cx.subscribe(layer, |pins, _, playing: &super::Playing, cx| {
             if !matches!(playing, super::Playing::Front(_)) {
-                pins.reset(cx);
+                pins.cancel_edit(cx);
                 pins.end_aim(cx);
             }
         })
@@ -145,7 +146,7 @@ impl WorldPins {
         if let Some(scene) = self.in_game.read(cx).scene() {
             scene.show(Vec::new());
         }
-        self.reset(cx);
+        self.cancel_edit(cx);
         self.pins = wanted.and_then(|(frame, tracker)| self.open(frame, tracker, cx));
         if self.pins.is_none() {
             self.end_aim(cx);
@@ -169,24 +170,35 @@ impl WorldPins {
     fn show(&mut self, cx: &mut Context<Self>) {
         if !self.eye.read(cx).sees() || self.layer.read(cx).is_over() {
             self.end_aim(cx);
-            self.reset(cx);
+            self.cancel_edit(cx);
         }
         let aimed = self.aimed(cx);
         let (Some(Pins { frame, tracker, painter, .. }), in_game) = (&mut self.pins, self.in_game.read(cx)) else { return };
-        let Some(scene) = in_game.scene().filter(|_| !in_game.veiled()) else { return self.reset(cx) };
-        let Some(size) = scene.frame() else { return self.reset(cx) };
+        let Some(scene) = in_game.scene() else { return self.cancel_edit(cx) };
+        if in_game.veiled() {
+            // A shot hides the marks for a moment: an edit waits for them.
+            self.focus = None;
+            return;
+        }
+        let Some(size) = scene.frame() else { return self.cancel_edit(cx) };
         let live = self.live.read(cx);
         let Some(map) = live.copy(cx) else {
             scene.show(Vec::new());
-            return self.reset(cx);
+            return self.cancel_edit(cx);
         };
         let painter = match painter {
-            Some(painter) if painter.serves(size, map, cx) => painter,
+            Some(painter) if painter.serves(size, map, cx.global::<Texts>().revision()) => painter,
             _ => {
                 scene.show(Vec::new());
                 scene.aim(None);
+                // An edit is of the map it began on, however its marks are drawn.
+                let kept = painter.as_ref().is_some_and(|painter| painter.holds(map));
                 *painter = Some(Painter::new(size, map, cx));
-                return self.reset(cx);
+                self.focus = None;
+                if !kept {
+                    self.cancel_edit(cx);
+                }
+                return;
             }
         };
         let fit = self.eye.read(cx).fit().filter(|_| map.places == Places::Trainer);
@@ -194,7 +206,7 @@ impl WorldPins {
         let player = frame.as_ref().and_then(|frame| tracker.read(cx).on(frame));
         let Some(player) = player.filter(|_| (map.places == Places::Camera || fit.is_some()) && !layer.is_over()) else {
             scene.show(Vec::new());
-            return self.reset(cx);
+            return self.cancel_edit(cx);
         };
         let settings = self.settings.read(cx).prefs().world;
         let draft = self.edit.as_ref().map(|draft| (&draft.place, draft.at));
@@ -202,7 +214,7 @@ impl WorldPins {
         let focus = if draft.is_some() {
             if pins.is_empty() {
                 scene.show(Vec::new());
-                return self.reset(cx);
+                return self.cancel_edit(cx);
             }
             Some(0)
         } else if layer.in_front() && self.aim.is_none() && self.eye.read(cx).sees() && !pins.is_empty() {

@@ -1,5 +1,4 @@
-//! Which pin the player came near, and what the Nearby toast does about it. Distances are fractions of the map plane, as
-//! `heading`'s.
+//! Which pin the player came near, and what the Nearby toast does about it.
 
 use std::time::Duration;
 
@@ -33,21 +32,23 @@ impl Default for Settings {
 }
 
 impl Settings {
-    pub fn reach(&self, frame: &Frame) -> f64 {
-        frame.span(self.radius.into())
-    }
-
     pub fn hide_after(&self) -> Option<Duration> {
         (self.hide_after > 0).then(|| Duration::from_secs(self.hide_after.into()))
     }
 }
 
-/// The closest of `pins` within `reach` of `here` that `keep` takes; `keep` is asked only of those that could win.
-pub fn nearest<T>(here: Point, reach: f64, pins: impl IntoIterator<Item = (Point, T)>, keep: impl Fn(&T) -> bool) -> Option<T> {
+/// The closest of `pins` within `radius` metres of `here` that `keep` takes; `keep` is asked only of those that could win.
+pub fn nearest<T>(
+    frame: &Frame,
+    here: Point,
+    radius: f64,
+    pins: impl IntoIterator<Item = (Point, T)>,
+    keep: impl Fn(&T) -> bool,
+) -> Option<T> {
     let mut best = None;
-    let mut bound = reach * reach;
+    let mut bound = radius * radius;
     for (at, pin) in pins {
-        let distance = squared(at, here);
+        let distance = frame.apart_squared(here, at);
         if distance <= bound && keep(&pin) {
             (best, bound) = (Some(pin), distance);
         }
@@ -55,42 +56,19 @@ pub fn nearest<T>(here: Point, reach: f64, pins: impl IntoIterator<Item = (Point
     best
 }
 
-/// Whether `at` is within `reach` of `here`.
-pub fn within(at: Point, here: Point, reach: f64) -> bool {
-    squared(at, here) <= reach * reach
-}
-
-pub(super) fn squared(at: Point, here: Point) -> f64 {
-    let (x, y) = (at.x - here.x, at.y - here.y);
-    x * x + y * y
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // Of 10 km.
-    const FRAME: Frame = Frame::straight([0, 1, 2], Point { x: 0.5, y: 0.5 }, (1e-4, -1e-4));
-
-    fn at(x: f64, y: f64) -> Point {
-        Point { x, y }
-    }
-
     #[test]
-    fn the_closest_kept_pin_within_reach_wins() {
-        let reach = Settings::default().reach(&FRAME);
-        let pins = [(at(0.5, 0.502), 'a'), (at(0.5, 0.501), 'b'), (at(0.5, 0.5005), 'c'), (at(0.6, 0.6), 'd')];
-        assert_eq!(nearest(at(0.5, 0.5), reach, pins, |_| true), Some('c'));
-        assert_eq!(nearest(at(0.5, 0.5), reach, pins, |&pin| pin != 'c'), Some('b'));
-        assert_eq!(nearest(at(0.7, 0.7), reach, pins, |_| true), None);
-    }
-
-    #[test]
-    fn a_wider_radius_reaches_a_farther_pin() {
-        let (here, pin) = (at(0.5, 0.5), at(0.5, 0.509));
-        let reach = |radius| Settings { radius, ..Settings::default() }.reach(&FRAME);
-        assert!(!within(pin, here, reach(50)));
-        assert!(within(pin, here, reach(100)));
+    fn the_closest_kept_pin_within_the_radius_wins_by_metres_not_by_the_picture() {
+        // North is drawn twice as long as east.
+        let frame = Frame::straight([0, 1, 2], Point { x: 0.5, y: 0.5 }, (1e-4, -2e-4));
+        let [here, far, east, north] = [[0.; 3], [500., 500., 0.], [20., 0., 0.], [0., 15., 0.]].map(|at| frame.to_map(at));
+        let pins = [(far, 'f'), (east, 'e'), (north, 'n')];
+        assert_eq!(nearest(&frame, here, 25., pins, |_| true), Some('n'));
+        assert_eq!(nearest(&frame, here, 25., pins, |&pin| pin != 'n'), Some('e'));
+        assert_eq!(nearest(&frame, here, 14., pins, |_| true), None);
     }
 
     #[test]

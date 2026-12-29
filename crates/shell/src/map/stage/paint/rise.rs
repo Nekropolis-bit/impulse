@@ -43,7 +43,7 @@ impl Stage {
 fn rise(frame: &Frame, (at_player, height): (Point, f64), position: [f64; 3]) -> Option<i64> {
     let at = frame.to_map(position);
     let rise = (frame.height(position) - height) / frame.metre;
-    if (at.x - at_player.x).hypot(at.y - at_player.y) > frame.span(NEAR) || rise.abs() < LEVEL {
+    if frame.apart(at_player, at) > NEAR || rise.abs() < LEVEL {
         return None;
     }
     let shown = if rise.abs() < 1000. { rise.round() as i64 } else { (rise / 100.).round() as i64 * 100 };
@@ -68,6 +68,8 @@ mod tests {
         assert_eq!(rise(&frame, ground, [10., 0., -1490.]), Some(-1500));
         assert_eq!(rise(&frame, ground, [10., 0., 11.]), None);
         assert_eq!(rise(&frame, ground, [1000., 0., 50.]), None);
+        let long = Frame::straight([0, 1, 2], Point { x: 0.5, y: 0.5 }, (1e-4, 3e-4));
+        assert_eq!(rise(&long, ground, [0., 40., 22.]), Some(12), "far on the picture, near on the ground");
         assert_eq!((label(12), label(-1500)), (SharedString::from("▲12"), SharedString::from("▼1.5k")));
     }
 }

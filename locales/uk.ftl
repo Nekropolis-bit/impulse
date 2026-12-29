@@ -1117,6 +1117,7 @@ overlay-world-unfound = Камеру не знайдено
 overlay-world-unfound-help = { $key }, налаштування карти
 overlay-world-turn = Озирніться кілька секунд
 overlay-world-found = Камеру знайдено
+overlay-world-tie = Відкрийте карту й позначте, де стоїте
 overlay-world-aiming = Скасувати: { $key }
 overlay-world-nowhere = Тут мітку не поставити
 overlay-world-inside = Потрібен режим оверлея «У грі»
