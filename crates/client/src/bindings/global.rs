@@ -1,9 +1,10 @@
 //! The app's own hotkeys, shared by every game.
 
-use model::{Key, Modifiers, mouse::RBUTTON};
+use model::{Key, Modifiers, Trigger, mouse::RBUTTON};
 
 const CTRL_SHIFT: Modifiers = Modifiers { control: true, shift: true, alt: false, win: false };
 const NONE: Modifiers = Modifiers { control: false, shift: false, alt: false, win: false };
+const RIGHT_SHIFT: u8 = 0xA1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Global {
@@ -128,8 +129,18 @@ impl Global {
         }
     }
 
+    /// What fires it bound to `key`: Faster's own is Shift, of either side.
+    pub fn triggers(self, key: Key) -> impl Iterator<Item = Trigger> {
+        let other = (self == Self::PinFast && key == self.default_key()).then(|| Key::new(NONE, RIGHT_SHIFT));
+        [key].into_iter().chain(other).map(Trigger::of)
+    }
+
     pub(super) fn key(self, vks: impl IntoIterator<Item = u8>) -> Option<Key> {
-        if self == Self::PinPut {
+        let vks: Vec<_> = vks.into_iter().collect();
+        if self.default_key().vks().eq(vks.iter().copied()) {
+            // Faster's is a modifier alone, which no chosen key may be.
+            Some(self.default_key())
+        } else if self == Self::PinPut {
             Key::any(vks)
         } else if Self::EDIT.contains(&self) {
             // Plain keys work with the speed modifier. Raw mouse buttons can leak into the game.

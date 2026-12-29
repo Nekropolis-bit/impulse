@@ -1,4 +1,4 @@
-use model::{Args, Kind, Shown, Trigger};
+use model::{Args, Kind, Shown};
 
 use super::*;
 use crate::storage::temp_paths;
@@ -123,6 +123,35 @@ fn editing_keys_are_temporary_and_clash_on_rebind() {
     assert!(store.choose(&left, Choice::Bound(chord(&[0x27]))));
     let clashes = Store::load(&paths).clashes([]);
     assert_eq!(clashes[&left], [Target::Global(Global::PinRight)]);
+}
+
+#[test]
+fn every_default_is_a_key_its_own_hotkey_takes() {
+    let paths = temp_paths();
+    let mut store = Store::load(&paths);
+    for global in Global::ALL {
+        let default = global.default_key();
+        assert!(store.choose(&Target::Global(global), Choice::Bound(default.chord().unwrap())), "{global:?}");
+        assert_eq!(Store::load(&paths).global(global), Some(default), "{global:?}");
+    }
+    assert!(!store.choose(&Target::Global(Global::PinLeft), Choice::Bound(chord(&[0xA0]))), "a modifier is only Faster's");
+}
+
+#[test]
+fn faster_clashes_on_either_shift_until_it_has_another_key() {
+    let mut store = Store::load(&temp_paths());
+    let trainer = Ref::parse("s:t").unwrap();
+    let faster = Target::Global(Global::PinFast);
+    let clashes = |store: &Store, vk: u16| {
+        let (cheats, slots) = ([cheat("c", Vec::new())], [vec![Some(chord(&[vk]))]]);
+        let bound = Bound { trainer: &trainer, cheats: &cheats, slots: &slots, values: &[Vec::new()], collections: Vec::new(), live: true };
+        store.clashes([bound]).get(&faster).map_or(0, Vec::len)
+    };
+    assert_eq!([0xA0, 0xA1].map(|vk| clashes(&store, vk)), [1, 1]);
+    assert!(store.choose(&faster, Choice::Bound(chord(&[b'Q'.into()]))));
+    assert_eq!([0xA0, 0xA1].map(|vk| clashes(&store, vk)), [0, 0]);
+    assert!(store.choose(&faster, Choice::Default));
+    assert_eq!([0xA0, 0xA1].map(|vk| clashes(&store, vk)), [1, 1]);
 }
 
 #[test]

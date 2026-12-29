@@ -10,7 +10,7 @@ mod numpad;
 mod tests;
 mod wire;
 
-use model::{Cheat, Chord, Key, Kind, Ref};
+use model::{Cheat, Chord, Key, Kind, Ref, Trigger};
 
 pub use clashes::Bound;
 pub use global::Global;
@@ -124,6 +124,12 @@ impl Store {
     pub fn global(&self, global: Global) -> Option<Key> {
         let key = self.saved.global.key(global);
         key.or_else(|| global.required().then(|| global.default_key()))
+    }
+
+    /// Each way the app's own hotkeys fire.
+    fn globals(&self) -> impl Iterator<Item = (Global, Trigger)> {
+        let bound = Global::ALL.into_iter().filter_map(|global| Some((global, self.global(global)?)));
+        bound.flat_map(|(global, key)| global.triggers(key).map(move |trigger| (global, trigger)))
     }
 
     /// The cheat's slots: the source's keys with the user's choices over them.

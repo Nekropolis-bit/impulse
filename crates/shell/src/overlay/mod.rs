@@ -27,7 +27,7 @@ use client::bindings::Global;
 use foreground::{Away, Watch};
 use futures::channel::mpsc;
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task, WeakEntity, Window};
-use model::{Key, Trigger};
+use model::Key;
 use overlay_window::{HWND, place};
 
 use crate::{
@@ -301,12 +301,14 @@ impl Layer {
                 Global::PinFast => (Ask::Speed(true), Some(send(Ask::Speed(false)))),
                 _ => (Ask::Extra(global), None),
             };
-            let binding = Bound { trigger: Trigger::of(key), scope: Scope::Hud, hide: false, action: send(press), release };
-            if global == Global::PinFast && key == global.default_key() {
-                let right = Key::new(model::Modifiers::default(), 0xA1);
-                bound.push(Bound { trigger: Trigger::of(right), ..binding.clone() });
-            }
-            bound.push(binding);
+            let action = send(press);
+            bound.extend(global.triggers(key).map(|trigger| Bound {
+                trigger,
+                scope: Scope::Hud,
+                hide: false,
+                action: action.clone(),
+                release: release.clone(),
+            }));
         }
         self.input.update(cx, |input, cx| input.bind_overlay(bound, cx));
     }
