@@ -138,7 +138,6 @@ const rows = computed(() => (wide.value ? (['search', 'collections'] as const) :
                         :placeholder="t('panel-sheet-search')"
                         :aria-label="t('panel-sheet-search')"
                         clear
-                        size="lg"
                         class="flex-1">
                         <template #leading><span class="font-bold text-accent-ink" aria-hidden="true">/</span></template>
                         <template #trailing>
@@ -151,6 +150,7 @@ const rows = computed(() => (wide.value ? (['search', 'collections'] as const) :
                         variant="outline"
                         tone="danger"
                         size="lg"
+                        class="touch-row h-field-md!"
                         icon="icon-[lucide--rotate-ccw]"
                         :label="t('panel-actions-reset')"
                         :disabled="!online || !live || !values?.can_reset"

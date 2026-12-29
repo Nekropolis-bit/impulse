@@ -12,3 +12,4 @@ i18n.workspace = true
 logo.workspace = true
 proc-macro2 = { workspace = true, features = ["span-locations"] }
 serde_json.workspace = true
+tweak-theme.workspace = true
