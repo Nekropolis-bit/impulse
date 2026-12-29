@@ -30,6 +30,7 @@ pub(crate) fn found(origin: Origin, location: &str, matches: &[(&Ref, Option<u32
     Found {
         install,
         matches: matches.iter().map(|(record, build)| Match { record: (*record).clone(), build: *build, app: None, via: None }).collect(),
+        unread: None,
     }
 }
 

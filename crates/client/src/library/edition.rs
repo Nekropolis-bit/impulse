@@ -82,7 +82,7 @@ impl Game {
         let used = started.as_deref().unwrap_or(picked);
         let parts = &self.parts;
         let part = |id: &Ref| parts.iter().find(|part| part.id == *id);
-        for Found { install, matches } in [&mut self.install, &mut self.other].into_iter().flatten() {
+        for Found { install, matches, .. } in [&mut self.install, &mut self.other].into_iter().flatten() {
             matches.sort_by_key(|matched| {
                 (!held(install, matched), part(&matched.record).and_then(|part| file(part)).as_deref() != Some(used))
             });
