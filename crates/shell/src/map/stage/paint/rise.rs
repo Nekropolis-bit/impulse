@@ -42,7 +42,7 @@ impl Stage {
 /// The rise as shown, in metres: whole below a thousand, by the hundred above; `None` near level or far.
 fn rise(frame: &Frame, (at_player, height): (Point, f64), position: [f64; 3]) -> Option<i64> {
     let at = frame.to_map(position);
-    let rise = (frame.height(position) - height) / frame.metre();
+    let rise = (frame.height(position) - height) / frame.metre;
     if (at.x - at_player.x).hypot(at.y - at_player.y) > frame.span(NEAR) || rise.abs() < LEVEL {
         return None;
     }
@@ -62,7 +62,7 @@ mod tests {
     #[test]
     fn a_near_pin_shows_its_rise_and_a_far_or_level_one_none() {
         // 10 km of metres; z is up.
-        let frame = Frame { axes: [0, 1, 2], origin: Point { x: 0.5, y: 0.5 }, scale: (1e-4, 1e-4) };
+        let frame = Frame::straight([0, 1, 2], Point { x: 0.5, y: 0.5 }, (1e-4, 1e-4));
         let ground = (Point { x: 0.5, y: 0.5 }, 10.);
         assert_eq!(rise(&frame, ground, [10., 0., 22.4]), Some(12));
         assert_eq!(rise(&frame, ground, [10., 0., -1490.]), Some(-1500));

@@ -6,7 +6,7 @@ use anyhow::Result;
 use client::map::{Content, listing::Haystacks, state::Saved};
 use futures::{StreamExt, stream::BoxStream};
 use gpui_kit::{AppContext as _, AsyncApp, Context, Entity, WeakEntity};
-use model::{Failure, Locale, Map, MapOffer, Snapshot};
+use model::{Failure, Frame, Locale, Map, MapOffer, Places, Snapshot};
 
 use super::{Board, BoardEvent};
 use crate::{Load, map::pictures::icons::Icons};
@@ -57,6 +57,12 @@ impl Board {
     /// Shows another board's copy while this board's own load may still be on its way.
     pub fn share(&mut self, shared: Shared, cx: &mut Context<Self>) {
         self.install(shared.map, Some((shared.icons, shared.haystacks)), cx);
+    }
+
+    /// The map shown is tied to the game otherwise.
+    pub fn retie(&mut self, places: Places, frame: Option<Frame>, cx: &mut Context<Self>) {
+        let Some(shared) = self.shared() else { return };
+        self.share(Shared { map: Rc::new(Map { places, frame, ..Map::clone(&shared.map) }), ..shared }, cx);
     }
 
     /// Waits for the map `id` in `locale`; the one shown keeps its state on disk first.

@@ -104,6 +104,8 @@ impl Maps {
         } else if old_name.as_ref() != self.offers.get(at).map(|offer| &offer.name) {
             cx.emit(crate::map::MapChange::Content);
         }
+        // The minimap may show one of them, in a revision older by now.
+        self.follow_minimap(cx);
         cx.emit(crate::map::MapChange::Offers);
         cx.notify();
     }

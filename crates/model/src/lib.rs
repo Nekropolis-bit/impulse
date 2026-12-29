@@ -5,6 +5,7 @@ mod chord;
 mod cloud;
 mod engine;
 mod failure;
+mod frame;
 mod game;
 mod ids;
 mod map;
@@ -23,11 +24,12 @@ pub use chord::{Chord, Held, Key, Modifiers, Trigger, is_generic, mouse};
 pub use cloud::{Cloud, CloudAccount, Consent, Object};
 pub use engine::Engine;
 pub use failure::{Failure, FailureKind};
+pub use frame::Frame;
 pub use game::{AppKind, Game, Install, Locator, Match, Offer, Standalone};
 pub use ids::{EngineId, Ref, SourceId};
 pub use map::{
-    AccountMap, AccountPin, Category, Frame, Glyph, Group, Icon, Label, Level, Map, MapOffer, PIN_LINK, Picture, Pin, Places, Point,
-    Region, TileSet, Tiles,
+    AccountMap, AccountPin, Category, Glyph, Group, Icon, Label, Level, Map, MapOffer, PIN_LINK, Picture, Pin, Places, Point, Region,
+    TileSet, Tiles,
 };
 pub use overlay::{
     Camera, Canvas, CanvasEvent, Cursor, Fence, Layers, OverlayDll, Rect, Scene, Sight, Sprite, Surface, Texture, World, WorldAim,

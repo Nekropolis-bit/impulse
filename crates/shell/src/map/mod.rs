@@ -17,6 +17,7 @@ mod player;
 mod screen;
 mod sidebar;
 mod stage;
+mod tie;
 mod titles;
 mod toolbar;
 mod views;
@@ -65,6 +66,7 @@ pub use pictures::{KeptPictures, faint, fill, picture};
 use screen::MapScreen;
 use sidebar::Sidebar;
 use stage::Stage;
+use tie::TieBar;
 pub use titles::TitlePicker;
 use views::Reminder;
 pub use words::reading;
@@ -100,6 +102,7 @@ pub struct MapView {
     card: Entity<Card>,
     reminder: Entity<Reminder>,
     compare: Entity<CompareBar>,
+    tie: Entity<TieBar>,
     more: Entity<More>,
     linker: Entity<TitlePicker>,
     sidebar_open: bool,
@@ -147,6 +150,7 @@ impl MapView {
             .new(|cx| Card::new(board.clone(), maps.read(cx).pictures().clone(), Media::Videos.dir(paths), paths.map_media(), window, cx));
         let reminder = cx.new(|cx| Reminder::new(board.clone(), focus.clone(), cx));
         let compare = cx.new(|cx| CompareBar::new(board.clone(), focus.clone(), cx));
+        let tie = cx.new(|cx| TieBar::new(maps.clone(), focus.clone(), cx));
         let linker = cx.new(|cx| TitlePicker::new(maps.clone(), library.clone(), cx));
         // The camera lives with the stage.
         let camera = stage.downgrade();
@@ -169,6 +173,7 @@ impl MapView {
             card,
             reminder,
             compare,
+            tie,
             more,
             linker,
             sidebar_open: !MapScreen::get(cx).sidebar_hidden,
@@ -230,6 +235,7 @@ impl MapView {
                 };
                 say(note, window, cx);
             }
+            MapsEvent::Tied => say(toast(t(cx, key::MAP_TIED)).description(t(cx, key::MAP_TIED_HINT)).role(Role::Success), window, cx),
             MapsEvent::PinWithShot
             | MapsEvent::Teleported { .. }
             | MapsEvent::Found(_)
@@ -399,6 +405,7 @@ impl Render for MapView {
             .child(self.download.clone().cached(inset))
             .child(self.reminder.clone().cached(StyleRefinement::default().absolute().top(px(MARGIN)).left(px(MARGIN))))
             .child(self.compare.clone().cached(StyleRefinement::default().absolute().top(px(MARGIN)).left_0().right_0()))
+            .child(self.tie.clone().cached(StyleRefinement::default().absolute().top(px(MARGIN)).left_0().right_0()))
             .child(self.card.clone().cached(StyleRefinement::default().absolute().top_0().left_0().size_full()));
         // No fill: the modal's or the dock's pop is the surface.
         v_flex()

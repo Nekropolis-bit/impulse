@@ -324,6 +324,12 @@ impl Render for More {
             .item("map-refresh", t(cx, key::MAP_REFRESH), cx)
             .on_press(cx.listener(|more, _, _, cx| more.maps.update(cx, |maps, cx| maps.refresh(cx))));
         let own = self.maps.read(cx).chosen_own().is_some();
+        let untie = self.maps.read(cx).places_told(cx).map(|_| {
+            self.item("map-untie", t(cx, key::MAP_UNTIE), cx).on_press(cx.listener(|more, _, window, cx| {
+                more.close(window, cx);
+                more.maps.update(cx, |maps, cx| maps.untie(cx));
+            }))
+        });
         v_flex()
             .when(own, |menu| menu.child(self.own(cx)).child(rule(cx)))
             .when(tracks, |menu| menu.child(self.pins(board, cx)).child(rule(cx)))
@@ -334,6 +340,7 @@ impl Render for More {
             .child(self.data(up, cx))
             .child(rule(cx))
             .when(!own, |menu| menu.child(refresh))
+            .children(untie)
             .when(!self.docked, |menu| menu.child(self.tour(up, cx)))
     }
 }

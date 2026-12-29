@@ -188,7 +188,7 @@ fn a_copy_hides_its_original_and_a_move_keeps_the_height() {
     let group = Some(Link::Map("g".to_owned()));
     assert_eq!((pin.name.as_str(), pin.description.as_str(), &pin.group, pin.stands_for()), ("Chest", "gold", &group, Some("chest")));
 
-    let frame = Frame { axes: [0, 2, 1], origin: Point { x: 0., y: 0. }, scale: (0.025, 0.025) };
+    let frame = Frame::straight([0, 2, 1], Point { x: 0., y: 0. }, (0.025, 0.025));
     saved.move_pin(&copy, Point { x: 0.5, y: 0.75 }, Some(&frame));
     assert_eq!(saved.pin(&copy).unwrap().position, Some([20., 7., 30.]));
     saved.place_pin(&copy, [1., 2., 3.], &frame);
@@ -383,7 +383,7 @@ fn pin_slots_follow_the_first_live_copy_and_do_not_change_an_older_snapshot() {
 
 #[test]
 fn an_import_adds_found_and_the_accounts_pins_once_and_never_unmarks() {
-    let frame = Frame { axes: [0, 2, 1], origin: Point { x: 0.5, y: 0.5 }, scale: (0.001, 0.001) };
+    let frame = Frame::straight([0, 2, 1], Point { x: 0.5, y: 0.5 }, (0.001, 0.001));
     let map = Map { pins: vec![pin("a"), pin("b")], frame: Some(frame), ..map() };
     let account_pin = |id: &str, at: Option<Point>, position: Option<[f64; 3]>| model::AccountPin {
         id: id.to_owned(),

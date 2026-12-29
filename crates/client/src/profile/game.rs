@@ -100,7 +100,7 @@ pub struct GameProfile {
     /// How far above the middle of the picture PIN THERE aims, one of `AIMS`: in third person the player stands in the middle.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub aim: Option<u8>,
-    /// How far the game's camera hangs behind the player, one of `BEHIND`: with no trainer it is what tells the place.
+    /// How far the game's camera hangs behind the player, one of `BEHIND`; `None`: as `camera::Orbit` finds it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub behind: Option<u8>,
     /// The map its maps open on, the one the user picked last, as `source:id`.

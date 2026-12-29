@@ -2,6 +2,7 @@
 
 use client::library::GameId;
 use gpui_kit::{App, Context};
+use model::MapOffer;
 
 use super::{LiveRun, Maps, put_first};
 
@@ -14,9 +15,15 @@ impl Maps {
         self.follow_minimap(cx);
     }
 
-    /// `game` has maps that may place its player: its record's or the user's own, as a discovered one has no `Frame`.
+    /// `game` has maps that may place its player: its record's, or those the user made or tied to it.
     pub fn minimapped(&self, game: &GameId, cx: &App) -> bool {
-        self.library.read(cx).game(game).is_some_and(|game| !game.maps().is_empty()) || !self.own.of(game).is_empty()
+        self.library.read(cx).game(game).is_some_and(|game| !game.maps().is_empty()) || !self.placed_by_user(game).is_empty()
+    }
+
+    /// Those tied first: a map of the user's own always finds the player. In the revision known last.
+    fn placed_by_user(&self, game: &GameId) -> Vec<MapOffer> {
+        let listed = |bound: MapOffer| self.offers.iter().find(|offer| offer.id == bound.id).cloned().unwrap_or(bound);
+        self.own.bound_of(game).into_iter().map(listed).chain(self.own.of(game)).collect()
     }
 
     /// Whether its pins stand in the game's own world.
@@ -39,7 +46,7 @@ impl Maps {
         let live = self.runs.read(cx).live_run().filter(|_| self.docked || self.standing);
         let run = live.and_then(|(game, run)| {
             let mut offers = if run.located().is_some() { self.library.read(cx).game(game)?.maps().to_vec() } else { Vec::new() };
-            offers.extend(self.own.of(game));
+            offers.extend(self.placed_by_user(game));
             put_first(&mut offers, self.trainers.read(cx).game_profile(game).map().as_ref());
             (!offers.is_empty()).then_some(LiveRun { offers, run })
         });

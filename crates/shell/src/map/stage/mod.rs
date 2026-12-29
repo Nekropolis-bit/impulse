@@ -277,6 +277,7 @@ impl Stage {
             | BoardEvent::TrackNext
             | BoardEvent::Relisted
             | BoardEvent::Begun { .. }
+            | BoardEvent::Stood { .. }
             | BoardEvent::Edited => {}
         }
     }
@@ -432,7 +433,6 @@ impl Render for Stage {
         stage
             .child(layer)
             .child(self.readout(board, cx))
-            .children(self.begins(&map, cx))
             .children(self.strip(board, cx))
             .children(self.corner(Some(&map), board, cx))
             .into_any_element()

@@ -2,7 +2,9 @@
 
 use std::{mem, sync::Arc};
 
-use gpui_kit::{Context, Entity};
+use client::map::own::OwnMaps;
+use gpui_kit::{App, Context, Entity};
+use model::{Camera, Places, Point};
 
 use super::{Board, BoardEvent, MapChange};
 use crate::run::{Fix, Run, Tracked, Tracker, Turned};
@@ -93,10 +95,24 @@ impl Board {
         self._fixes = Some((lease, vec![fixes, turns]));
     }
 
-    /// The camera is found: the map lies around it from now on.
+    /// The game's camera, on a map the user ties to the game by it.
+    pub fn ties(&self, cx: &App) -> Option<Camera> {
+        let ties = self.map.ready()?.places == Places::Camera && !self.id.as_ref().is_some_and(OwnMaps::holds);
+        self.run.as_ref().filter(|_| ties)?.eye.read(cx).camera()
+    }
+
+    /// The player stands `at` this point: the map is tied by one more place.
+    pub fn stand(&self, at: Point, cx: &mut Context<Self>) {
+        if let (Some(map), Some(camera)) = (self.id.clone(), self.ties(cx)) {
+            cx.emit(BoardEvent::Stood { map, camera, at });
+        }
+    }
+
+    /// The camera is found: a map of the user's own lies around it from now on, one they tie waits for their word.
     fn begin(&mut self, tracker: Entity<Tracker>, _: &Tracked, cx: &mut Context<Self>) {
-        if let (Some(map), Some(camera)) = (self.id.clone(), tracker.read(cx).camera()) {
-            cx.emit(BoardEvent::Begun { map, camera });
+        match (self.id.clone(), tracker.read(cx).camera()) {
+            (Some(map), Some(camera)) if OwnMaps::holds(&map) => cx.emit(BoardEvent::Begun { map, camera }),
+            _ => cx.notify(),
         }
     }
 

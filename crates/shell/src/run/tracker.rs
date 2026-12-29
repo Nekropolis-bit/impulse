@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn a_missing_axis_can_be_height_only_on_the_second_plane() {
-        let primary = Frame { axes: [0, 1, 2], origin: Point { x: 0.5, y: 0.5 }, scale: (1., -1.) };
+        let primary = Frame::straight([0, 1, 2], Point { x: 0.5, y: 0.5 }, (1., -1.));
         let secondary = Frame { axes: [0, 2, 1], ..primary.clone() };
         let raw = [1., f64::NAN, 2.];
         assert_eq!(placed(&primary, raw), None);
@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn a_missing_height_is_zero_and_a_missing_plane_axis_no_fix() {
-        let frame = Frame { axes: [0, 2, 1], origin: Point { x: 0.5, y: 0.5 }, scale: (1e-4, -1e-4) };
+        let frame = Frame::straight([0, 2, 1], Point { x: 0.5, y: 0.5 }, (1e-4, -1e-4));
         assert_eq!(placed(&frame, [1., f64::NAN, 2.]), Some(([1., 0., 2.], false)));
         assert_eq!(placed(&frame, [1., 5., 2.]), Some(([1., 5., 2.], true)));
         assert_eq!(placed(&frame, [1., 3., f64::NAN]), None);

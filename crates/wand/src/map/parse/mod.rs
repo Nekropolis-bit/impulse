@@ -1,5 +1,6 @@
 //! The typed part of `GET /v3/game_maps/:id` and its conversion into `model::Map`.
 
+mod derived;
 #[cfg(test)]
 mod tests;
 
@@ -189,6 +190,8 @@ pub fn map(raw: &str) -> Result<(model::Map, Vec<Vec<String>>)> {
         pin.description = relink(&pin.description, &ids);
     }
 
+    let told = metadata.player_location_deltas.and_then(|located| located.deltas).and_then(frame);
+    let frame = told.or_else(|| derived::frame(&pins));
     let map = model::Map {
         // Wand has one; a lone set's name never shows.
         tile_sets: vec![model::TileSet { id: "base".into(), name: model::Text::Plain(String::new()), tiles }],
@@ -199,7 +202,7 @@ pub fn map(raw: &str) -> Result<(model::Map, Vec<Vec<String>>)> {
         labels: features(labels).filter_map(label).collect(),
         teleport: metadata.supports_teleport == Some(true),
         places: model::Places::Trainer,
-        frame: metadata.player_location_deltas.and_then(|located| located.deltas).and_then(frame),
+        frame,
         unfinished: metadata.is_in_active_development == Some(true),
     };
     Ok((map, layers.icons))
@@ -425,5 +428,5 @@ fn frame(deltas: Deltas) -> Option<Frame> {
     let scale = (1. / x, -1. / y);
     let origin = Point { x: 0.5 - deltas.offset_x? / x, y: 0.5 + deltas.offset_y? / y };
     let sound = along_x != along_y && scale.0.is_normal() && scale.1.is_normal() && origin.x.is_finite() && origin.y.is_finite();
-    sound.then_some(Frame { axes, origin, scale })
+    sound.then_some(Frame::straight(axes, origin, scale))
 }

@@ -9,7 +9,7 @@ use gpui_kit::{
     px, relative, rgb,
 };
 use i18n::Key;
-use model::Map;
+use model::{Map, Point};
 use tweak_ui::{
     Radius, Role, Text, tokens,
     widgets::{Press, Size, Variant, WithTip, checkbox, clipped, icon, icon_button, keycap, pressable, text, tip},
@@ -62,7 +62,7 @@ impl Card {
     }
 
     /// FOUND then TELEPORT across what is left, then TRACK under them. The last two only where the trainer and the map
-    /// allow them; their tip says why they are off.
+    /// allow them; their tip says why they are off. I'M HERE on a map the user ties to the game.
     pub(super) fn foot(&self, place: &Place, map: &Map, board: &Board, cx: &Context<Self>) -> Div {
         let off = |button: Stateful<Div>, why: Option<Key>| match why {
             None => button.into_any_element(),
@@ -73,7 +73,8 @@ impl Card {
         let teleport = reached.then(|| off(self.teleport(place.clone(), board, cx), board.teleport_off(board.can_teleport_to(place))));
         let track = board.tracks(map).then(|| off(track(place.clone(), board, cx), (!board.running()).then_some(key::MAP_ROUTE_OFF)));
         let first = h_flex().gap(tk.u(2.)).child(found(place.clone(), board, cx)).children(teleport);
-        v_flex().gap(tk.u(2.)).child(first).children(track)
+        let here = board.ties(cx).and_then(|_| Some(here(board.locate(place)?.at, cx)));
+        v_flex().gap(tk.u(2.)).child(first).children(track).children(here)
     }
 
     /// The cross that closes the card, as tall as a field.
@@ -216,6 +217,19 @@ fn found(place: Place, board: &Board, cx: &Context<Card>) -> Stateful<Div> {
         // A cap's own line stands nearly as tall as a small button.
         .child(keycap("card-found-key", t(cx, key::MAP_FOUND_KEY), cx).py(px(2.)).line_height(relative(1.2)))
         .on_press(cx.listener(move |card, _, _, cx| card.board.update(cx, |board, cx| board.toggle_found(&place, cx))))
+}
+
+/// The player stands at the pin.
+fn here(at: Point, cx: &Context<Card>) -> impl IntoElement + use<> {
+    let tk = tokens(cx);
+    let name = t(cx, key::MAP_HERE);
+    pressable("card-here", name.clone(), Variant::Outline, Role::Neutral, Size::Sm, cx)
+        .keeps_focus()
+        .min_w_0()
+        .child(icon(Icon::Player.path(), 13., tk.color.text_2))
+        .child(clipped("card-here-label", Text::Label, name).flex_1().min_w_0())
+        .on_press(cx.listener(move |card, _, _, cx| card.board.update(cx, |board, cx| board.stand(at, cx))))
+        .tip(tip(t(cx, key::MAP_HERE_HINT)))
 }
 
 /// TRACK THIS PIN (R), or STOP TRACKING while it is the tracked one.

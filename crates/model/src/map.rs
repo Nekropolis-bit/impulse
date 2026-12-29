@@ -1,6 +1,6 @@
 //! A game's interactive map: tiles, pins and how the game's coordinates lie on it.
 
-use crate::{Ref, Text};
+use crate::{Frame, Ref, Text};
 
 /// A map a source has for a game, before it is opened.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,6 +19,7 @@ pub struct Point {
     pub y: f64,
 }
 
+#[derive(Clone)]
 pub struct Map {
     /// Never empty: the first shows until the user chooses another.
     pub tile_sets: Vec<TileSet>,
@@ -43,6 +44,11 @@ impl Map {
         self.frame.is_some() || self.places == Places::Camera
     }
 
+    /// Nothing says where in the game any of it is.
+    pub fn untied(&self) -> bool {
+        !self.finds_player() && self.pins.iter().all(|pin| pin.position.is_none())
+    }
+
     /// The tile set `chosen`, else the first, with its index.
     pub fn tile_set(&self, chosen: Option<&str>) -> (usize, &TileSet) {
         let index = chosen.and_then(|id| self.tile_sets.iter().position(|set| set.id == id)).unwrap_or(0);
@@ -59,7 +65,7 @@ pub enum Places {
 }
 
 /// One look of the map's ground: satellite, drawn, a season.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TileSet {
     /// Stable across revisions: the user's choice refers to it.
     pub id: String,
@@ -67,7 +73,7 @@ pub struct TileSet {
     pub tiles: Tiles,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Tiles {
     /// A URL with `{z}`, `{x}` and `{y}`; `None`: no picture, a grid as deep as the levels say.
     pub template: Option<String>,
@@ -105,6 +111,7 @@ impl Tiles {
     }
 }
 
+#[derive(Clone)]
 pub struct Category {
     /// Stable across revisions; empty when the source gives none, and then no group of the user's goes in it.
     pub id: String,
@@ -115,6 +122,7 @@ pub struct Category {
     pub groups: Vec<Group>,
 }
 
+#[derive(Clone)]
 pub struct Group {
     /// Stable across revisions of the map.
     pub id: String,
@@ -154,6 +162,7 @@ pub struct Picture {
     pub full: String,
 }
 
+#[derive(Clone)]
 pub struct Pin {
     /// Stable across revisions of the map.
     pub id: String,
@@ -170,6 +179,7 @@ pub struct Pin {
     pub level: Option<Level>,
 }
 
+#[derive(Clone)]
 pub struct Region {
     /// Stable across revisions: the user's state refers to it.
     pub id: String,
@@ -182,6 +192,7 @@ pub struct Region {
     pub zoom: (f32, f32),
 }
 
+#[derive(Clone)]
 pub struct Label {
     pub text: String,
     pub color: u32,
@@ -210,72 +221,6 @@ pub struct AccountPin {
     pub description: String,
     pub color: Option<u32>,
     pub found: bool,
-}
-
-/// Units across the plane of a game that counts in centimetres, at least: half a kilometre. In metres no map is that wide.
-const CENTIMETRES: f64 = 5e4;
-
-/// How the game's coordinates lie on the map plane.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Frame {
-    /// The game axes that run along the plane's x, along its y, and up: a permutation of 0, 1, 2.
-    pub axes: [usize; 3],
-    /// Where the game's zero lies.
-    pub origin: Point,
-    /// Plane units per game unit along x and y; never zero.
-    pub scale: (f64, f64),
-}
-
-impl Frame {
-    pub fn to_map(&self, position: [f64; 3]) -> Point {
-        Point { x: self.origin.x + position[self.axes[0]] * self.scale.0, y: self.origin.y + position[self.axes[1]] * self.scale.1 }
-    }
-
-    /// Where a pin at `at` of the picture is to the player: a catalog may draw one tens of metres off its `position`.
-    pub fn lies(&self, at: Point, position: Option<[f64; 3]>) -> Point {
-        position.map_or(at, |position| self.to_map(position))
-    }
-
-    /// `height` is the game's up coordinate, which the plane does not hold.
-    pub fn to_game(&self, at: Point, height: f64) -> [f64; 3] {
-        let mut position = [0.; 3];
-        position[self.axes[0]] = (at.x - self.origin.x) / self.scale.0;
-        position[self.axes[1]] = (at.y - self.origin.y) / self.scale.1;
-        position[self.axes[2]] = height;
-        position
-    }
-
-    pub fn height(&self, position: [f64; 3]) -> f64 {
-        position[self.axes[2]]
-    }
-
-    /// Game units in a metre: engines count in metres or in centimetres, told apart by how many cross the plane.
-    pub fn metre(&self) -> f64 {
-        if self.scale.0.abs() * CENTIMETRES < 1. { 100. } else { 1. }
-    }
-
-    /// What a game unit along each axis adds to a way along the ground, in metres.
-    pub fn ground(&self) -> [f64; 3] {
-        std::array::from_fn(|axis| if axis == self.axes[2] { 0. } else { 1. / self.metre() })
-    }
-
-    /// So many metres on the plane.
-    pub fn span(&self, metres: f64) -> f64 {
-        metres * self.metre() * self.scale.0.abs()
-    }
-
-    /// Where a way in the game goes on the plane, clockwise from its up, in radians. `None` for one steeper than 45°.
-    pub fn bearing(&self, way: [f64; 3]) -> Option<f64> {
-        let [x, y, up] = self.axes.map(|axis| way[axis]);
-        // The plane's y grows downward.
-        (x.hypot(y) > up.abs()).then(|| (x * self.scale.0).atan2(-y * self.scale.1))
-    }
-
-    /// `position`, `by` game units higher.
-    pub fn raised(&self, mut position: [f64; 3], by: f64) -> [f64; 3] {
-        position[self.axes[2]] += by;
-        position
-    }
 }
 
 #[cfg(test)]
@@ -332,35 +277,5 @@ mod tests {
         };
         assert_eq!(map.tile_set(Some("drawn")).0, 1);
         assert_eq!((map.tile_set(Some("gone")).0, map.tile_set(None).0), (0, 0));
-    }
-
-    #[test]
-    fn a_frame_maps_both_ways_through_swapped_axes() {
-        let frame = Frame { axes: [2, 0, 1], origin: Point { x: 0.5, y: 0.25 }, scale: (0.001, -0.002) };
-        let position = [40., 7., -100.];
-        let at = frame.to_map(position);
-        assert!((at.x - 0.4).abs() < 1e-12 && (at.y - 0.17).abs() < 1e-12, "{at:?}");
-        assert_eq!(frame.height(position), 7.);
-        let back = frame.to_game(at, 7.);
-        assert!(back.iter().zip(position).all(|(got, want)| (got - want).abs() < 1e-9), "{back:?}");
-    }
-
-    #[test]
-    fn a_way_is_a_bearing_on_the_plane_unless_it_is_steep() {
-        let frame = Frame { axes: [0, 2, 1], origin: Point { x: 0.5, y: 0.5 }, scale: (0.001, -0.001) };
-        let near = |way, angle: f64| frame.bearing(way).is_some_and(|told| (told - angle).abs() < 1e-12);
-        assert!(near([0., 0., 1.], 0.) && near([1., 0.2, 0.], std::f64::consts::FRAC_PI_2));
-        assert_eq!(frame.bearing([0.5, -0.8, 0.]), None);
-    }
-
-    #[test]
-    fn a_metre_is_told_by_the_units_across_the_plane() {
-        let across = |units: f64| Frame { axes: [0, 1, 2], origin: Point { x: 0.5, y: 0.5 }, scale: (1. / units, -1. / units) };
-        for (units, metre) in [(3_519., 1.), (23_925., 1.), (425_979., 100.), (881_461., 100.)] {
-            let frame = across(units);
-            assert_eq!(frame.metre(), metre);
-            assert!((frame.span(200.) * units - 200. * metre).abs() < 1e-6);
-            assert_eq!(frame.ground(), [1. / metre, 1. / metre, 0.]);
-        }
     }
 }

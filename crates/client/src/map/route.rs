@@ -42,9 +42,8 @@ pub struct Course {
 /// player's is a current fix's.
 pub fn course(frame: &Frame, player: [f64; 3], height: bool, at: Point, position: Option<[f64; 3]>) -> Course {
     let (here, at) = (frame.to_map(player), frame.lies(at, position));
-    let (x, y) = ((at.x - here.x) / frame.scale.0, (at.y - here.y) / frame.scale.1);
-    let rise = position.filter(|_| height).map(|position| (frame.height(position) - frame.height(player)) / frame.metre());
-    Course { distance: x.hypot(y) / frame.metre(), side: Side::of(here, at), rise }
+    let rise = position.filter(|_| height).map(|position| (frame.height(position) - frame.height(player)) / frame.metre);
+    Course { distance: frame.apart(here, at), side: Side::of(here, at), rise }
 }
 
 /// The one after `current` in the order of distance, around to the nearest; the nearest when `current` is not among
@@ -65,13 +64,13 @@ mod tests {
 
     fn frame() -> Frame {
         // x runs along the plane's x, z along its y, y is up; a game unit is 0.001 of the plane, y flipped.
-        Frame { axes: [0, 2, 1], origin: Point { x: 0.5, y: 0.5 }, scale: (0.001, -0.001) }
+        Frame::straight([0, 2, 1], Point { x: 0.5, y: 0.5 }, (0.001, -0.001))
     }
 
     #[test]
     fn the_course_is_told_in_metres() {
         for (scale, metre) in [(0.001, 1.), (0.000001, 100.)] {
-            let frame = Frame { scale: (scale, -scale), ..frame() };
+            let frame = Frame::straight([0, 2, 1], Point { x: 0.5, y: 0.5 }, (scale, -scale));
             let place = |x: f64, y: f64, z: f64| [x * metre, y * metre, z * metre];
             let at = frame.to_map(place(130., 0., 160.));
             let course = course(&frame, place(100., 5., 200.), true, at, Some(place(130., 17., 160.)));

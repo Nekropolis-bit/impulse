@@ -13,7 +13,7 @@ fn with_pack() -> (Map, Saved) {
     use crate::map::state::{PackFile, PackInfo, PackShare, tests::id};
     let mut source = map();
     let at = Point { x: 0.5, y: 0.5 };
-    source.frame = Some(Frame { axes: [0, 2, 1], origin: at, scale: (1., -1.) });
+    source.frame = Some(Frame::straight([0, 2, 1], at, (1., -1.)));
     let mut author = Saved::default();
     let category = author.add_category("Camp".into(), 0x123456);
     let group = author.add_group("Tents".into(), Link::Own(category.to_string()), None, None);

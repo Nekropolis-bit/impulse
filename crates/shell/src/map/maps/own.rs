@@ -1,11 +1,12 @@
-//! The user's own maps: made and named, begun where the game's camera is first found, deleted with all that is on them.
+//! The user's own maps: made and named, begun where the game's camera is first found, deleted with all that is on them. And a
+//! source's map they tie to the game.
 
 use client::map::own::OwnMaps;
-use gpui_kit::{Context, Task};
+use gpui_kit::{App, Context, Task};
 use i18n::Arg;
-use model::{Camera, Ref};
+use model::{Camera, Places, Point, Ref};
 
-use super::Maps;
+use super::{Maps, MapsEvent};
 use crate::ui::{key, text::tf};
 
 impl Maps {
@@ -59,6 +60,45 @@ impl Maps {
             }
         }
         self.erase(map.clone(), cx).detach();
+    }
+
+    /// The user goes to say where on the open map they stand.
+    pub(in crate::map) fn tie(&mut self, cx: &mut Context<Self>) {
+        if let (Some(game), Some(offer)) = (&self.game, self.offers.get(self.chosen)) {
+            self.own.bind(game, offer);
+            self.retie(cx);
+        }
+    }
+
+    /// The open map is as its source has it again.
+    pub(in crate::map) fn untie(&mut self, cx: &mut Context<Self>) {
+        if let Some(map) = self.board.read(cx).id() {
+            self.own.unbind(map);
+            self.retie(cx);
+        }
+    }
+
+    /// Of the open map, while it is tied by them: its source may tie it by now.
+    pub(in crate::map) fn places_told(&self, cx: &App) -> Option<usize> {
+        let board = self.board.read(cx);
+        board.map.ready().filter(|map| map.places == Places::Camera)?;
+        Some(self.own.tied(board.id()?)?.told)
+    }
+
+    pub(super) fn stood(&mut self, map: &Ref, camera: &Camera, at: Point, cx: &mut Context<Self>) {
+        self.own.tell(map, camera, at);
+        self.retie(cx);
+        if self.board.read(cx).map.ready().is_some_and(|map| map.frame.is_some()) {
+            cx.emit(MapsEvent::Tied);
+        }
+    }
+
+    fn retie(&mut self, cx: &mut Context<Self>) {
+        let tied = self.board.read(cx).id().and_then(|map| self.own.tied(map));
+        let (places, frame) = tied.map_or((Places::Trainer, None), |tied| (tied.places, tied.frame));
+        self.board.update(cx, |board, cx| board.retie(places, frame, cx));
+        self.follow_minimap(cx);
+        cx.notify();
     }
 
     fn own_changed(&mut self, cx: &mut Context<Self>) {

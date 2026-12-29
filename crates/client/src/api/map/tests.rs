@@ -29,7 +29,7 @@ fn project(content: &Content) -> (MapIndex, MapScene) {
 #[test]
 fn only_a_plane_mark_can_use_the_players_height() {
     let mut m = map();
-    m.frame = Some(model::Frame { axes: [0, 2, 1], origin: Point { x: 0.5, y: 0.5 }, scale: (1., -1.) });
+    m.frame = Some(model::Frame::straight([0, 2, 1], Point { x: 0.5, y: 0.5 }, (1., -1.)));
     m.pins = vec![pin("plane"), pin("exact"), pin("partial")];
     m.pins[1].position = Some([1., 2., 3.]);
     m.pins[2].position = Some([1., f64::NAN, 3.]);

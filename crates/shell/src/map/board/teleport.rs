@@ -43,9 +43,9 @@ impl Board {
         map.places == Places::Camera || map.frame.is_some() && self.abilities().location
     }
 
-    /// Whether the trainer teleports on `map`, running or not.
+    /// Whether the trainer teleports on `map`, running or not: only to places told as it tells them.
     pub fn teleports(&self, map: &Map) -> bool {
-        self.abilities().teleport && map.teleport
+        self.abilities().teleport && map.teleport && map.places == Places::Trainer
     }
 
     /// Whether TELEPORT HEIGHT raises a teleport on `map`: only a frame names the up axis.

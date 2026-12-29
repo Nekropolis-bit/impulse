@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 
+use model::Frame;
 use serde::{Deserialize, Serialize};
 
 const ORDERS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [2, 1, 0], [1, 2, 0], [2, 0, 1]];
@@ -26,6 +27,11 @@ pub struct Fit {
 }
 
 impl Fit {
+    /// A damaged file may hold anything.
+    pub(super) fn is_sound(&self) -> bool {
+        Frame::are_axes(self.axes) && self.scale.iter().all(|scale| scale.is_normal()) && self.arm.is_finite()
+    }
+
     pub fn to_camera(&self, game: [f64; 3]) -> [f32; 3] {
         self.camera(game).map(|at| at as f32)
     }

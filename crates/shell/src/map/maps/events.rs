@@ -27,6 +27,8 @@ pub enum MapsEvent {
     Found(Found),
     /// PIN HERE placed a pin on the map named, with a small copy of its shot.
     Pinned { map: SharedString, shot: Option<Arc<RenderImage>> },
+    /// The user tied the map by one more place, and it shows the player.
+    Tied,
     /// PIN HERE placed none: the user's own map has no places until the game's camera is found.
     Unplaced,
 }
@@ -71,6 +73,7 @@ impl Maps {
                     self.track(tracked, cx);
                 }
             }
+            BoardEvent::Stood { map, camera, at } => self.stood(map, camera, *at, cx),
             BoardEvent::Track(None) => self.stop_tracking(cx),
             BoardEvent::TrackNext => self.track_next(cx),
             BoardEvent::Begun { map, camera } => self.begin_own(map, camera, cx),

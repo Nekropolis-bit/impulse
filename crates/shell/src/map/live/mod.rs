@@ -9,7 +9,7 @@ use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 use anyhow::Result;
 use client::{
     Registry,
-    map::route::Course,
+    map::{own::OwnMaps, route::Course},
     storage::{Paths, Stored},
 };
 use gpui_kit::{App, AppContext, AsyncApp, Context, Entity, EntityId, EventEmitter, SharedString, Subscription, Task, WeakEntity};
@@ -42,6 +42,9 @@ pub struct Tracking {
     pub course: Option<Course>,
 }
 
+/// Where a map comes from, and how the user ties it to the game.
+type Sources = (Arc<Registry>, Arc<OwnMaps>);
+
 /// A live run and the maps that may place its player, the user's choice first.
 pub struct LiveRun {
     pub offers: Vec<MapOffer>,
@@ -65,7 +68,7 @@ impl Default for Kept {
 }
 
 pub struct LiveMap {
-    registry: Arc<Registry>,
+    sources: Sources,
     pub(super) board: Entity<Board>,
     big: Entity<Board>,
     nearby: Entity<Nearby>,
@@ -85,7 +88,7 @@ pub struct LiveMap {
 
 impl LiveMap {
     pub(super) fn new(
-        registry: Arc<Registry>,
+        sources: Sources,
         board: Entity<Board>,
         big: Entity<Board>,
         tile_dir: PathBuf,
@@ -118,7 +121,7 @@ impl LiveMap {
         let zoom = kept.zoom;
         let nearby = cx.new(|cx| Nearby::new(board.clone(), cx));
         Self {
-            registry,
+            sources,
             board,
             big,
             nearby,
@@ -197,9 +200,9 @@ impl LiveMap {
     fn load(&mut self, cx: &mut Context<Self>) {
         let mut offers = self.offers.clone();
         put_first(&mut offers, self.prefer.as_ref());
-        let (registry, board, big, locale) = (self.registry.clone(), self.board.downgrade(), self.big.downgrade(), content_locale(cx));
+        let (sources, board, big, locale) = (self.sources.clone(), self.board.downgrade(), self.big.downgrade(), content_locale(cx));
         self._load = cx.spawn(async move |live, cx| {
-            let _ = load(live, board, big, registry, offers, &locale, cx).await;
+            let _ = load(live, board, big, sources, offers, &locale, cx).await;
         });
     }
 
@@ -330,7 +333,7 @@ async fn load(
     live: WeakEntity<LiveMap>,
     board: WeakEntity<Board>,
     big: WeakEntity<Board>,
-    registry: Arc<Registry>,
+    (registry, own): Sources,
     offers: Vec<MapOffer>,
     locale: &Locale,
     cx: &mut AsyncApp,
@@ -343,7 +346,7 @@ async fn load(
         board.update(cx, |board, cx| board.pending(&offer, locale.clone(), cx))?;
         // The big board's copy; a load of its own unless the big board's is done.
         if !board.update(cx, |board, cx| board.take(shared, cx))? {
-            show(&board, registry.map(&offer, locale), cx).await?;
+            show(&board, own.load(&registry, &offer, locale), cx).await?;
         }
         if live.read_with(cx, |live, cx| live.ready(cx))? {
             return Ok(());

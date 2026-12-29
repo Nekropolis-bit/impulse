@@ -10,7 +10,7 @@ use super::*;
 use crate::{Load, map::sidebar::Results, run::Fix};
 
 fn blank() -> Map {
-    let frame = Frame { axes: [0, 2, 1], origin: Point { x: 0., y: 0. }, scale: (1., 1.) };
+    let frame = Frame::straight([0, 2, 1], Point { x: 0., y: 0. }, (1., 1.));
     let group = Group { id: "g".into(), name: String::new(), icon: None };
     Map {
         tile_sets: vec![],

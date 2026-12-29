@@ -1,12 +1,15 @@
-//! What is known of each game's camera: the ways to it in the game's memory, and how its places lie on the trainer's.
+//! What is known of each game's camera: the ways to it in the game's memory, how its places lie on the trainer's, and how
+//! far behind the player it hangs.
 
 mod fit;
+mod orbit;
 
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
 pub use fit::{Fit, Fitting};
+pub use orbit::{Hang, Orbit};
 
 use crate::{
     library::GameId,
@@ -19,6 +22,8 @@ pub struct Camera {
     /// As the overlay told them. Another build of the game may end them all: the search finds new ones.
     pub paths: Vec<String>,
     pub fit: Option<Fit>,
+    /// As `Orbit` told; `GameProfile::behind` is the user's own word.
+    pub hang: Option<Hang>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -31,7 +36,11 @@ pub struct Cameras(Stored<Kept>);
 
 impl Cameras {
     pub fn load(paths: &Paths) -> Self {
-        Self(Stored::load(paths.cameras()))
+        let mut kept = Stored::<Kept>::load(paths.cameras());
+        if kept.games.values().any(|camera| camera.fit.is_some_and(|fit| !fit.is_sound())) {
+            kept.get_mut().games.values_mut().for_each(|camera| camera.fit = camera.fit.filter(Fit::is_sound));
+        }
+        Self(kept)
     }
 
     pub fn of(&self, game: &GameId) -> Camera {
@@ -52,5 +61,22 @@ mod tests {
         let (paths, game) = (crate::storage::temp_paths(), GameId::exe("C:\\game.exe".as_ref()));
         Cameras::load(&paths).edit(&game, |camera| camera.paths = vec!["10,20 game.exe".into()]);
         assert_eq!(Cameras::load(&paths).of(&game).paths, ["10,20 game.exe"]);
+    }
+
+    #[test]
+    fn a_damaged_fit_is_found_anew_and_the_rest_stays() {
+        let paths = crate::storage::temp_paths();
+        for (axes, scale, sound) in
+            [("[2,0,1]", "[1,1,-1]", true), ("[3,0,1]", "[1,1,1]", false), ("[0,0,1]", "[1,1,1]", false), ("[0,1,2]", "[0,1,1]", false)]
+        {
+            let json = format!(
+                r#"{{"version":{},"games":{{"wand:1":{{"paths":["a"],"fit":{{"axes":{axes},"scale":{scale},"arm":1}}}}}}}}"#,
+                crate::storage::VERSION
+            );
+            std::fs::create_dir_all(paths.cameras().parent().unwrap()).unwrap();
+            std::fs::write(paths.cameras(), json).unwrap();
+            let camera = Cameras::load(&paths).of(&GameId::parse("wand:1").unwrap());
+            assert_eq!((camera.fit.is_some(), camera.paths.len()), (sound, 1), "{axes} {scale}");
+        }
     }
 }

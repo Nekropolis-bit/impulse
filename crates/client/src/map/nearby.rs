@@ -70,7 +70,7 @@ mod tests {
     use super::*;
 
     // Of 10 km.
-    const FRAME: Frame = Frame { axes: [0, 1, 2], origin: Point { x: 0.5, y: 0.5 }, scale: (1e-4, -1e-4) };
+    const FRAME: Frame = Frame::straight([0, 1, 2], Point { x: 0.5, y: 0.5 }, (1e-4, -1e-4));
 
     fn at(x: f64, y: f64) -> Point {
         Point { x, y }

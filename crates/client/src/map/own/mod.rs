@@ -1,5 +1,8 @@
-//! Maps the user adds to a game (`own-maps.json`): no picture and no pins but the user's, in the coordinates of the game's
-//! camera, so one may be there before the game ever told them.
+//! What the user does so that a game has a map (`own-maps.json`). Maps they add: no picture and no pins but the user's, in
+//! the coordinates of the game's camera, so one may be there before the game ever told them. A source's maps they tie to
+//! the game by those coordinates (`bound`).
+
+mod bound;
 
 use std::sync::Arc;
 
@@ -12,6 +15,9 @@ use model::{
 };
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+
+use bound::Bound;
+pub use bound::Tied;
 
 use crate::{
     Registry,
@@ -32,6 +38,7 @@ const BACKGROUND: u32 = 0x0E1215;
 struct File {
     /// Oldest first, as their tabs go.
     maps: Vec<Own>,
+    bound: Vec<Bound>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -51,21 +58,26 @@ struct Ground {
     scale: [f64; 2],
 }
 
+/// The game's axes along a plane seen from above, and up; whether the second runs up it.
+fn from_above(camera: &Camera) -> ([usize; 3], bool) {
+    let [x, y] = [[1, 2], [0, 2], [0, 1]][camera.up];
+    // The plane's y grows down: right of a way is a turn from x to y there. Else the world would be mirrored.
+    let turn = camera.forward[x] * camera.right[y] - camera.forward[y] * camera.right[x];
+    ([x, y, camera.up], turn < 0.)
+}
+
 impl Ground {
-    /// The camera's place in the middle, all as seen from above.
+    /// The camera's place in the middle.
     fn around(camera: &Camera) -> Self {
-        let (at, up) = (camera.at.map(f64::from), camera.up);
-        let [x, y] = [[1, 2], [0, 2], [0, 1]][up];
-        // The plane's y grows down: right of a way is a turn from x to y there. Else the world would be mirrored.
-        let turn = camera.forward[x] * camera.right[y] - camera.forward[y] * camera.right[x];
-        let metre = f64::from(camera.metre());
-        let scale = [1. / (ACROSS * metre), (1. / (ACROSS * metre)).copysign(turn.into())];
-        Self { axes: [x, y, up], origin: [0.5 - at[x] * scale[0], 0.5 - at[y] * scale[1]], scale }
+        let (at, (axes, mirrored)) = (camera.at.map(f64::from), from_above(camera));
+        let ([x, y, _], across) = (axes, 1. / (ACROSS * f64::from(camera.metre())));
+        let scale = [across, if mirrored { -across } else { across }];
+        Self { axes, origin: [0.5 - at[x] * scale[0], 0.5 - at[y] * scale[1]], scale }
     }
 
     fn frame(self) -> Frame {
         let Self { axes, origin: [x, y], scale: [across, down] } = self;
-        Frame { axes, origin: Point { x, y }, scale: (across, down) }
+        Frame::straight(axes, Point { x, y }, (across, down))
     }
 }
 
@@ -148,14 +160,15 @@ impl OwnMaps {
     /// The maps of a game whose key moved go along; whether there were any.
     pub fn moved(&self, moved_to: impl Fn(&GameId) -> Option<GameId>) -> bool {
         let mut file = self.0.lock();
-        let moves = GameId::moves(file.maps.iter().map(|own| &own.game), moved_to);
+        let games = file.maps.iter().map(|own| &own.game).chain(file.bound.iter().map(|bound| &bound.game));
+        let moves = GameId::moves(games, moved_to);
         if moves.is_empty() {
             return false;
         }
         file.edit(|file| {
-            for own in &mut file.maps {
-                if let Some((_, to)) = moves.iter().find(|(from, _)| *from == own.game) {
-                    own.game = to.clone();
+            for game in file.maps.iter_mut().map(|own| &mut own.game).chain(file.bound.iter_mut().map(|bound| &mut bound.game)) {
+                if let Some((_, to)) = moves.iter().find(|(from, _)| from == game) {
+                    *game = to.clone();
                 }
             }
         });
@@ -210,7 +223,7 @@ mod tests {
                 let at = camera.at.map(f64::from);
                 let middle = frame.to_map(at);
                 assert!((middle.x - 0.5).abs() < 1e-9 && (middle.y - 0.5).abs() < 1e-9, "{middle:?}");
-                assert_eq!((frame.metre(), frame.height(at)), (metre, 50.));
+                assert_eq!((frame.metre, frame.height(at)), (metre, 50.));
                 let [ahead, right] = [camera.forward, camera.right].map(|way| frame.bearing(way.map(f64::from)).unwrap());
                 assert!(((right - ahead).sin() - 1.).abs() < 1e-6, "right is a quarter clockwise of ahead");
             }

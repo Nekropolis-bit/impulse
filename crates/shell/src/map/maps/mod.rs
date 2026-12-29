@@ -141,8 +141,9 @@ impl Maps {
         cx.subscribe(&live_board, Self::live_board_event).detach();
         cx.subscribe(&board, |_, _, change: &MapChange, cx| cx.emit(change.clone())).detach();
         cx.subscribe(&board, Self::board_event).detach();
-        let live_map = cx.new(|cx| LiveMap::new(registry.clone(), live_board, board.clone(), Media::Tiles.dir(paths), paths, cx));
         let own = OwnMaps::open(paths, &registry);
+        let sources = (registry.clone(), own.clone());
+        let live_map = cx.new(|cx| LiveMap::new(sources, live_board, board.clone(), Media::Tiles.dir(paths), paths, cx));
         Self {
             registry,
             library,
@@ -318,7 +319,7 @@ impl Maps {
     }
 
     fn load(&mut self, offer: &MapOffer, cx: &mut Context<Self>) {
-        let snapshots = self.registry.map(offer, &content_locale(cx));
+        let snapshots = self.own.load(&self.registry, offer, &content_locale(cx));
         let board = self.board.downgrade();
         self._load = cx.spawn(async move |_, cx| {
             let _ = show(&board, snapshots, cx).await;
@@ -342,7 +343,7 @@ impl Maps {
             unblock(move || media::forget_missing(&tiles, &templates.iter().map(String::as_str).collect::<Vec<_>>())).await;
             let Ok(snapshots) = maps.update(cx, |maps, cx| {
                 cx.emit(MapsEvent::Retile);
-                maps.registry.map(&offer, &content_locale(cx))
+                maps.own.load(&maps.registry, &offer, &content_locale(cx))
             }) else {
                 return;
             };
