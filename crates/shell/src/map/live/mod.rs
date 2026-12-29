@@ -9,6 +9,7 @@ use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 use anyhow::Result;
 use client::{
     Registry,
+    library::GameId,
     map::{own::OwnMaps, route::Course},
     storage::{Paths, Stored},
 };
@@ -47,6 +48,7 @@ type Sources = (Arc<Registry>, Arc<OwnMaps>);
 
 /// A live run and the maps that may place its player, the user's choice first.
 pub struct LiveRun {
+    pub game: GameId,
     pub offers: Vec<MapOffer>,
     pub run: Run,
 }
@@ -74,6 +76,8 @@ pub struct LiveMap {
     nearby: Entity<Nearby>,
     pub(super) tile_dir: PathBuf,
     kept: Stored<Kept>,
+    // Whose run is followed, last.
+    game: Option<GameId>,
     offers: Vec<MapOffer>,
     // The tracked pin's map: the one the live map holds first, so the HUD can read the way to it.
     prefer: Option<Ref>,
@@ -127,6 +131,7 @@ impl LiveMap {
             nearby,
             tile_dir,
             kept,
+            game: None,
             offers: Vec::new(),
             prefer: None,
             placed: false,
@@ -153,7 +158,7 @@ impl LiveMap {
     }
 
     pub(super) fn set_run(&mut self, run: Option<LiveRun>, cx: &mut Context<Self>) {
-        let Some(LiveRun { offers, run }) = run else {
+        let Some(LiveRun { game, offers, run }) = run else {
             // No run followed, none to follow: an unrelated event leaves the board as it is.
             if !self.board.read(cx).running() && self.offers.is_empty() {
                 return;
@@ -170,8 +175,9 @@ impl LiveMap {
         if self.board.update(cx, |board, cx| board.set_run(Some(run), cx)) {
             self.track(cx);
         }
-        if offers != self.offers {
-            self.offers = offers;
+        let game = Some(game);
+        if (&game, &offers) != (&self.game, &self.offers) {
+            (self.game, self.offers) = (game, offers);
             self.load(cx);
         }
     }
@@ -200,9 +206,10 @@ impl LiveMap {
     fn load(&mut self, cx: &mut Context<Self>) {
         let mut offers = self.offers.clone();
         put_first(&mut offers, self.prefer.as_ref());
-        let (sources, board, big, locale) = (self.sources.clone(), self.board.downgrade(), self.big.downgrade(), content_locale(cx));
+        let (sources, board, big) = (self.sources.clone(), self.board.downgrade(), self.big.downgrade());
+        let (game, locale) = (self.game.clone(), content_locale(cx));
         self._load = cx.spawn(async move |live, cx| {
-            let _ = load(live, board, big, sources, offers, &locale, cx).await;
+            let _ = load(live, board, big, sources, (game.as_ref(), offers), &locale, cx).await;
         });
     }
 
@@ -334,19 +341,19 @@ async fn load(
     board: WeakEntity<Board>,
     big: WeakEntity<Board>,
     (registry, own): Sources,
-    offers: Vec<MapOffer>,
+    (game, offers): (Option<&GameId>, Vec<MapOffer>),
     locale: &Locale,
     cx: &mut AsyncApp,
 ) -> Result<()> {
     for offer in offers {
-        if board.read_with(cx, |board, _| board.settled_on(&offer, locale))? && live.read_with(cx, |live, cx| live.ready(cx))? {
+        if board.read_with(cx, |board, _| board.settled_on(&offer, game, locale))? && live.read_with(cx, |live, cx| live.ready(cx))? {
             return Ok(());
         }
-        let shared = big.read_with(cx, |big, _| big.loaded(&offer, locale))?;
-        board.update(cx, |board, cx| board.pending(&offer, locale.clone(), cx))?;
+        let shared = big.read_with(cx, |big, _| big.loaded(&offer, game, locale))?;
+        board.update(cx, |board, cx| board.pending(&offer, game.cloned(), locale.clone(), cx))?;
         // The big board's copy; a load of its own unless the big board's is done.
         if !board.update(cx, |board, cx| board.take(shared, cx))? {
-            show(&board, own.load(&registry, &offer, locale), cx).await?;
+            show(&board, own.load(&registry, game, &offer, locale), cx).await?;
         }
         if live.read_with(cx, |live, cx| live.ready(cx))? {
             return Ok(());

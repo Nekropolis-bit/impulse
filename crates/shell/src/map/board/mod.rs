@@ -19,6 +19,7 @@ use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 pub use client::map::{Pinned, Place, listing::Marks, plane};
 use client::{
+    library::GameId,
     map::{
         Located,
         listing::Search,
@@ -108,10 +109,15 @@ pub enum MapChange {
 
 impl EventEmitter<MapChange> for Board {}
 
+/// A map, the game it is for, its language and its revision.
+type Asked<'a> = (&'a Ref, Option<&'a GameId>, &'a Locale, Option<&'a str>);
+
 pub struct Board {
     paths: Paths,
-    // The shown map's (its saved state is kept under it) and its locale: boards share a copy only when both match.
+    // The shown map's (its saved state is kept under it), its game, which the user may tie it to, and its locale: boards
+    // share a copy only when all match.
     id: Option<Ref>,
+    game: Option<GameId>,
     // What the source calls it, kept with the state for lists that cannot ask.
     title: String,
     locale: Option<Locale>,
@@ -180,6 +186,7 @@ impl Board {
         Self {
             paths,
             id: None,
+            game: None,
             title: String::new(),
             locale: None,
             revision: None,
@@ -219,8 +226,12 @@ impl Board {
         self.id.as_ref()
     }
 
-    pub fn asked(&self) -> Option<(&Ref, &Locale, Option<&str>)> {
-        Some((self.id.as_ref()?, self.locale.as_ref()?, self.revision.as_deref()))
+    pub fn game(&self) -> Option<&GameId> {
+        self.game.as_ref()
+    }
+
+    pub fn asked(&self) -> Option<Asked<'_>> {
+        Some((self.id.as_ref()?, self.game.as_ref(), self.locale.as_ref()?, self.revision.as_deref()))
     }
 
     pub fn icon<'a>(&'a self, face: Option<&'a Face>, cx: &'a App) -> GroupIcon<'a> {

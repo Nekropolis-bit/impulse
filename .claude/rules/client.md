@@ -15,7 +15,7 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 - One trainer per engine. Only pairs declared by `app` can share a game, checked against every occupied engine including starts and stops. A join validates the exact process against the new trainer's target, never discovers or launches another.
 - A cheat is set on only while its parent is on, and sent on only once the session took the parent's activation; to rest it always can. A refused write goes back to the last value the session took, unless written since.
 - A protocol change bumps `api::VERSION` and regenerates `web/panel/src/api.ts` (`IMPULSE_BLESS=1 cargo test -p client api`). `Devices` keeps token hashes only.
-- `map::own` is a map source like any other (`own`, `own-maps.json`): its maps lie in the camera's coordinates, and a frame once begun never changes, or the pins on it move.
+- `map::own` is a map source like any other (`own`, `own-maps.json`): its maps lie in the camera's coordinates, and a frame once begun never changes, or the pins on it move. Begun on two PCs, the earlier one stands, whoever named the map last. A tie is of a map and a game: two games may share the map.
 - Strings a frame prints are made once (`Game::name`, `Pack::badge`); `shell` shares them without a copy. `media` keeps an absence (404) as an empty file, not asked again until `forget_missing`.
 - A program only the catalog names starts in place of a picked one by the user's click on its row alone (`Game::edition_exe`), and only an `.exe` inside the install.
 
@@ -24,6 +24,7 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 - A pack is a layer, keyed `<pack id>/<id>` in memory, never written into My map's files; its file is replaced whole. `Pack::parse` runs wherever a pack is read, reads are bounded, and a media file is kept only if its bytes are its name's.
 - One writer per map across threads: `state::claim` (never waits); a board that holds the map merges in memory instead.
 - Sync merges, it never overwrites: each PC writes only its own bundle and merges the others' (last stamp wins, a delete at an equal one); a bundle of a newer `v` is left as it is; the `Cursor` moves on only after a merge is on disk. A file no map names leaves the store only after `GRACE_MS`, in a round that took everything whole.
+- The user's own maps and ties go as each PC's `own-<device>.json` (`map::own::wire`). A `GameId` holds a folder: another PC's is told by `GameId::same_anywhere`, never by equality.
 - A map's first load takes over 0.7's folder or the older file whole; the older files are never written or removed. An export holds no account id.
 
 ### The game's camera

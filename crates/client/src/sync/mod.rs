@@ -1,4 +1,5 @@
-//! Keeping the user's maps and hotkeys the same on their PCs, through a store of named objects (`model::Cloud`).
+//! Keeping the user's maps, those they made too, and hotkeys the same on their PCs, through a store of named objects
+//! (`model::Cloud`).
 //!
 //! Each PC writes one object holding all it knows of every map (the others' merged in), and only it writes it (`own`,
 //! `bundle`); it reads the others' and merges them in. So what one has that the store lacks comes back with its next
@@ -8,8 +9,8 @@
 mod bundle;
 mod cursor;
 mod files;
-mod keys;
 mod own;
+mod small;
 #[cfg(test)]
 mod tests;
 
@@ -76,6 +77,7 @@ pub enum Step {
 struct Listed {
     bundles: Vec<Object>,
     keys: Vec<Object>,
+    own_maps: Vec<Object>,
     /// By the name of the file each is.
     files: HashMap<String, Vec<Object>>,
 }
@@ -100,17 +102,25 @@ struct Ours {
     failed: BTreeSet<String>,
 }
 
+/// What this PC gives a round of its own.
+pub struct Local<'a> {
+    /// The maps it has something of.
+    pub maps: &'a [Ref],
+    /// The folder of their pictures and clips, when these go too.
+    pub media: Option<PathBuf>,
+}
+
 /// One round: the bundles new since the last are read and each map merged by `merge` (given the map and its documents
 /// new since the last round, it answers what this PC then holds of it), the files the maps name that one side lacks moved
-/// when `media` (their folder) is given and those none names swept, then this PC's bundle written when it changed.
-/// `local` names the maps this PC has something of; `step` hears where the round is. With `keys` given, the hotkeys go
-/// too (`keys::round`). A store that cannot be reached ends the round; one with no room for a file sends no more files,
-/// and the maps still go. The cursor changes in memory only: the caller saves it.
+/// when their folder is given and those none names swept, then this PC's bundle written when it changed.
+/// `step` hears where the round is. What the user made or tied goes through `own`, the hotkeys through `keys` if given
+/// (`small`). A store that cannot be reached ends the round; one with no room for a file sends no more files, and the maps
+/// still go. The cursor changes in memory only: the caller saves it.
 pub async fn cycle(
     cloud: &dyn Cloud,
     cursor: &mut Stored<Cursor>,
-    local: &[Ref],
-    media: Option<PathBuf>,
+    Local { maps: local, media }: Local<'_>,
+    mut own: impl AsyncFnMut(Vec<Vec<u8>>) -> anyhow::Result<Vec<u8>>,
     keys: Option<impl AsyncFnMut(Vec<Vec<u8>>) -> anyhow::Result<Vec<u8>>>,
     mut step: impl FnMut(Step),
     mut merge: impl AsyncFnMut(Ref, Vec<Vec<u8>>) -> anyhow::Result<Merged>,
@@ -145,8 +155,9 @@ pub async fn cycle(
     }
     // After the push: this PC's last bundle may name a file until it is written over.
     files::sweep(cloud, cursor, unnamed, whole && report.failed == 0, &mut report).await?;
+    small::OWN_MAPS.round(cloud, &listed.own_maps, cursor, &mut own, &mut report).await?;
     if let Some(mut merge) = keys {
-        keys::round(cloud, &listed.keys, cursor, &mut merge, &mut report).await?;
+        small::KEYS.round(cloud, &listed.keys, cursor, &mut merge, &mut report).await?;
     }
     laps.push(Instant::now());
     let took: Vec<u128> = laps.windows(2).map(|lap| (lap[1] - lap[0]).as_millis()).collect();
@@ -169,8 +180,10 @@ pub async fn wipe(cloud: &dyn Cloud) -> Result<(), Failure> {
 async fn list(cloud: &dyn Cloud, stored: &mut Held) -> Result<Listed, Failure> {
     let mut listed = Listed::default();
     for object in cloud.list().await? {
-        if keys::KIND.is_name(&object.name) {
+        if small::KEYS.kind.is_name(&object.name) {
             listed.keys.push(object);
+        } else if small::OWN_MAPS.kind.is_name(&object.name) {
+            listed.own_maps.push(object);
         } else if bundle::KIND.is_name(&object.name) {
             stored.maps += object.size;
             listed.bundles.push(object);

@@ -89,7 +89,6 @@ pub struct Maps {
     owed: Option<Ref>,
     // Data demand without a desktop window, camera or tracker.
     watched: bool,
-    held_for: Option<GameId>,
     // What wants the live map: its docks over the game, its pins in the game's world.
     docked: bool,
     standing: bool,
@@ -167,7 +166,6 @@ impl Maps {
             chosen: 0,
             owed: None,
             watched: false,
-            held_for: None,
             docked: false,
             standing: false,
             teleporting: None,
@@ -256,7 +254,7 @@ impl Maps {
         self._forget = Task::ready(());
         let board = self.board.read(cx);
         if let Some(offer) = self.offers.get(self.chosen)
-            && (self.held_for != self.game || board.unloaded() || !board.requested(offer, &self.locale))
+            && (board.unloaded() || !board.requested(offer, self.game.as_ref(), &self.locale))
         {
             self.choose(self.chosen, cx);
         }
@@ -307,10 +305,9 @@ impl Maps {
         if self.board.read(cx).id() != Some(&offer.id) {
             self.importing = None;
         }
-        self.held_for = self.game.clone();
-        let locale = content_locale(cx);
-        let shared = self.live_map.read(cx).board.read(cx).loaded(&offer, &locale);
-        self.board.update(cx, |board, cx| board.pending(&offer, locale, cx));
+        let (game, locale) = (self.game.clone(), content_locale(cx));
+        let shared = self.live_map.read(cx).board.read(cx).loaded(&offer, game.as_ref(), &locale);
+        self.board.update(cx, |board, cx| board.pending(&offer, game, locale, cx));
         // The minimap's copy, when it shows this map; a load of its own unless the minimap's is done.
         if self.board.update(cx, |board, cx| board.take(shared, cx)) {
             self._load = Task::ready(());
@@ -320,7 +317,7 @@ impl Maps {
     }
 
     fn load(&mut self, offer: &MapOffer, cx: &mut Context<Self>) {
-        let snapshots = self.own.load(&self.registry, offer, &content_locale(cx));
+        let snapshots = self.own.load(&self.registry, self.game.as_ref(), offer, &content_locale(cx));
         let board = self.board.downgrade();
         self._load = cx.spawn(async move |_, cx| {
             let _ = show(&board, snapshots, cx).await;
@@ -344,7 +341,7 @@ impl Maps {
             unblock(move || media::forget_missing(&tiles, &templates.iter().map(String::as_str).collect::<Vec<_>>())).await;
             let Ok(snapshots) = maps.update(cx, |maps, cx| {
                 cx.emit(MapsEvent::Retile);
-                maps.own.load(&maps.registry, &offer, &content_locale(cx))
+                maps.own.load(&maps.registry, maps.game.as_ref(), &offer, &content_locale(cx))
             }) else {
                 return;
             };

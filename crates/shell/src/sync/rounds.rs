@@ -6,7 +6,7 @@ use blocking::unblock;
 use client::{
     map::state,
     storage::Stored,
-    sync::{self, Cursor, Held, Report, Step},
+    sync::{self, Cursor, Held, Local, Report, Step},
 };
 use gpui_kit::{App, Context, Task};
 use model::{Failure, FailureKind, Ref};
@@ -143,14 +143,16 @@ impl Syncer {
                     })
                     .ok();
             };
-            let mut keys_cx = cx.clone();
+            let (mut own_cx, mut keys_cx) = (cx.clone(), cx.clone());
+            let own = async |documents: Vec<Vec<u8>>| maps.update(&mut own_cx, |maps, cx| maps.merge_own(&documents, cx))?;
             let keys = hotkeys.map(|hotkeys| {
                 async move |documents: Vec<Vec<u8>>| hotkeys.update(&mut keys_cx, |hotkeys, cx| hotkeys.merge(&documents, cx))?
             });
             let outcome = match unblock(move || state::known(&paths)).await {
                 Ok(known) => {
                     let local: Vec<Ref> = known.into_iter().map(|known| known.id).collect();
-                    sync::cycle(&*store, &mut cursor, &local, media, keys, step, async |id, documents| {
+                    let local = Local { maps: &local, media };
+                    sync::cycle(&*store, &mut cursor, local, own, keys, step, async |id, documents| {
                         maps.update(cx, |maps, cx| maps.merge(id, documents, cx))?.await
                     })
                     .await

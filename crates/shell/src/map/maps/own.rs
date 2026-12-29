@@ -1,12 +1,13 @@
 //! The user's own maps: made and named, begun where the game's camera is first found, deleted with all that is on them. And a
-//! source's map they tie to the game.
+//! source's map they tie to the game. Both go to their other PCs, and come from them.
 
+use anyhow::Result;
 use client::map::own::OwnMaps;
-use gpui_kit::{App, Context, Task};
+use gpui_kit::{App, Context, Entity, Task};
 use i18n::Arg;
 use model::{Camera, Places, Point, Ref};
 
-use super::{Maps, MapsEvent};
+use super::{Board, Maps, MapsEvent};
 use crate::ui::{key, text::tf};
 
 impl Maps {
@@ -15,7 +16,7 @@ impl Maps {
         let Some(game) = self.game.clone() else { return };
         let number = self.own.of(&game).len() + 1;
         let id = self.own.create(&game, &tf(cx, key::MAP_OWN_NAME, &[("number", Arg::Num(number as f64))]));
-        self.list(true, cx);
+        self.own_edited(cx);
         if let Some(index) = self.offers.iter().position(|offer| offer.id == id) {
             self.pick(index, cx);
         }
@@ -28,53 +29,58 @@ impl Maps {
 
     pub(in crate::map) fn rename_own(&mut self, map: &Ref, name: &str, cx: &mut Context<Self>) {
         self.own.rename(map, name);
-        self.own_changed(cx);
+        self.own_edited(cx);
     }
 
     pub(super) fn begin_own(&mut self, map: &Ref, camera: &Camera, cx: &mut Context<Self>) {
         if self.own.begin(map, camera) {
-            self.own_changed(cx);
+            self.own_edited(cx);
         }
     }
 
     pub(super) fn move_own(&mut self, cx: &mut Context<Self>) {
         let list = self.library.read(cx).scanned();
         if list.is_some_and(|list| self.own.moved(|game| list.moved_to(game).cloned())) {
-            self.own_changed(cx);
+            self.own_edited(cx);
         }
     }
 
-    /// Both boards let go of the map before its data goes.
     pub(in crate::map) fn delete_own(&mut self, map: &Ref, cx: &mut Context<Self>) {
-        if self.tracking().is_some_and(|spot| spot.map == *map) {
-            self.stop_tracking(cx);
-        }
         self.own.delete(map);
-        self.own_changed(cx);
-        if self.board.read(cx).id() == Some(map) {
-            self._load = Task::ready(());
-        }
-        for board in [self.board.clone(), self.live_map.read(cx).board.clone()] {
-            if board.read(cx).id() == Some(map) {
-                board.update(cx, |board, _| board.forget());
-            }
-        }
+        self.let_go(map, cx);
+        self.own_edited(cx);
         self.erase(map.clone(), cx).detach();
+    }
+
+    /// Merges the user's other PCs' `documents` and answers with this PC's.
+    pub fn merge_own(&mut self, documents: &[Vec<u8>], cx: &mut Context<Self>) -> Result<Vec<u8>> {
+        if self.own.merge(documents)? {
+            let shown = self.boards(cx).map(|board| board.read(cx).id().cloned());
+            for map in shown.into_iter().flatten().filter(OwnMaps::holds) {
+                if !self.own.has(&map) {
+                    self.let_go(&map, cx);
+                }
+            }
+            self.list(true, cx);
+            self.retie(cx);
+        }
+        Ok(self.own.document())
     }
 
     /// The user goes to say where on the open map they stand.
     pub(in crate::map) fn tie(&mut self, cx: &mut Context<Self>) {
         if let (Some(game), Some(offer)) = (&self.game, self.offers.get(self.chosen)) {
             self.own.bind(game, offer);
-            self.retie(cx);
+            self.tie_edited(cx);
         }
     }
 
     /// The open map is as its source has it again.
     pub(in crate::map) fn untie(&mut self, cx: &mut Context<Self>) {
-        if let Some(map) = self.board.read(cx).id() {
-            self.own.unbind(map);
-            self.retie(cx);
+        let board = self.board.read(cx);
+        if let Some((game, map)) = board.game().zip(board.id()) {
+            self.own.unbind(game, map);
+            self.tie_edited(cx);
         }
     }
 
@@ -82,26 +88,65 @@ impl Maps {
     pub(in crate::map) fn places_told(&self, cx: &App) -> Option<usize> {
         let board = self.board.read(cx);
         board.map.ready().filter(|map| map.places == Places::Camera)?;
-        Some(self.own.tied(board.id()?)?.told)
+        Some(self.own.tied(board.game()?, board.id()?)?.told)
     }
 
     pub(super) fn stood(&mut self, map: &Ref, camera: &Camera, at: Point, cx: &mut Context<Self>) {
-        self.own.tell(map, camera, at);
-        self.retie(cx);
+        let Some(game) = self.board.read(cx).game() else { return };
+        self.own.tell(game, map, camera, at);
+        self.tie_edited(cx);
         if self.board.read(cx).map.ready().is_some_and(|map| map.frame.is_some()) {
             cx.emit(MapsEvent::Tied);
         }
     }
 
+    fn boards(&self, cx: &App) -> [Entity<Board>; 2] {
+        [self.board.clone(), self.live_map.read(cx).board.clone()]
+    }
+
+    /// Both boards, before its data goes.
+    fn let_go(&mut self, map: &Ref, cx: &mut Context<Self>) {
+        if self.tracking().is_some_and(|spot| spot.map == *map) {
+            self.stop_tracking(cx);
+        }
+        if self.board.read(cx).id() == Some(map) {
+            self._load = Task::ready(());
+        }
+        let nearby = self.live_map.read(cx).nearby().clone();
+        if nearby.read(cx).toast().is_some_and(|toast| toast.spot.map == *map) {
+            nearby.update(cx, |nearby, cx| nearby.dismiss(cx));
+        }
+        for board in self.boards(cx) {
+            if board.read(cx).id() == Some(map) {
+                board.update(cx, |board, _| board.forget());
+            }
+        }
+    }
+
+    fn tie_edited(&mut self, cx: &mut Context<Self>) {
+        cx.emit(MapsEvent::Edited);
+        self.retie(cx);
+    }
+
+    /// The boards show their maps as the user ties them now; one its source ties stays as it is.
     fn retie(&mut self, cx: &mut Context<Self>) {
-        let tied = self.board.read(cx).id().and_then(|map| self.own.tied(map));
-        let (places, frame) = tied.map_or((Places::Trainer, None), |tied| (tied.places, tied.frame));
-        self.board.update(cx, |board, cx| board.retie(places, frame, cx));
+        for board in self.boards(cx) {
+            let shown = board.read(cx);
+            let (Some(map), Some(game), Some(copy)) = (shown.id(), shown.game(), shown.map.ready()) else { continue };
+            if OwnMaps::holds(map) || copy.places != Places::Camera && !copy.untied() {
+                continue;
+            }
+            let (places, frame) = self.own.tied(game, map).map_or((Places::Trainer, None), |tied| (tied.places, tied.frame));
+            if (copy.places, &copy.frame) != (places, &frame) {
+                board.update(cx, |board, cx| board.retie(places, frame, cx));
+            }
+        }
         self.follow_minimap(cx);
         cx.notify();
     }
 
-    fn own_changed(&mut self, cx: &mut Context<Self>) {
+    fn own_edited(&mut self, cx: &mut Context<Self>) {
+        cx.emit(MapsEvent::Edited);
         self.list(true, cx);
         self.follow_minimap(cx);
     }

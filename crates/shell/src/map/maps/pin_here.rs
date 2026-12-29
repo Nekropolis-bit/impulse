@@ -119,7 +119,8 @@ impl Maps {
         let (game, run) = self.runs.read(cx).live_run()?;
         let board = self.board.read(cx);
         let Load::Ready(map) = &board.map else { return None };
-        let id = board.id().filter(|id| self.game.as_ref() == Some(game) && self.offers.iter().any(|offer| offer.id == **id))?;
+        let listed = |id: &&Ref| self.holds(id, cx) && self.offers.iter().any(|offer| offer.id == **id);
+        let id = board.id().filter(|id| self.game.as_ref() == Some(game) && listed(id))?;
         Some((run.tracker(map)?.clone(), id.clone(), map.frame.clone()?))
     }
 }

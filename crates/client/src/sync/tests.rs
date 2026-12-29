@@ -15,7 +15,12 @@ use sha2::{Digest, Sha256};
 
 use super::*;
 use crate::{
-    map::state::{PinEdit, Saved, merge_files, tests::id},
+    Registry,
+    library::GameId,
+    map::{
+        own::OwnMaps,
+        state::{PinEdit, Saved, merge_files, tests::id},
+    },
     storage::{TempPaths, hex, temp_paths},
 };
 
@@ -113,6 +118,7 @@ struct Pc {
     steps: Vec<Step>,
     /// Its pictures and clips go too.
     media: bool,
+    own: Arc<OwnMaps>,
     /// Its hotkeys go too.
     keys: Option<crate::bindings::Store>,
 }
@@ -121,7 +127,8 @@ impl Pc {
     fn new() -> Self {
         let paths = temp_paths();
         let cursor = Cursor::open(&paths, "me");
-        Self { paths, cursor, stored: Held::default(), steps: Vec::new(), media: false, keys: None }
+        let own = OwnMaps::open(&paths, &Registry::default());
+        Self { paths, own, cursor, stored: Held::default(), steps: Vec::new(), media: false, keys: None }
     }
 
     /// A round over the maps this PC has, merged into its files; the cursor saved after, as the app does.
@@ -129,17 +136,12 @@ impl Pc {
         let paths = self.paths.clone();
         let local: Vec<Ref> = crate::map::state::known(&paths).unwrap().into_iter().map(|known| known.id).collect();
         let (mut steps, media) = (Vec::new(), self.media.then(|| paths.map_media()));
-        let keys = self.keys.as_mut().map(|store| {
-            async |documents: Vec<Vec<u8>>| {
-                store.merge(&documents)?;
-                Ok(store.document())
-            }
-        });
+        let keys = self.keys.as_mut().map(|store| async |documents: Vec<Vec<u8>>| store.merge(&documents).map(|_| store.document()));
         let report = block_on(cycle(
             cloud,
             &mut self.cursor,
-            &local,
-            media,
+            Local { maps: &local, media },
+            async |documents| self.own.merge(&documents).map(|_| self.own.document()),
             keys,
             |step| steps.push(step),
             async |id, documents| merge_files(&paths, &id, &documents),
@@ -159,6 +161,20 @@ impl Pc {
     fn bytes(&self, map: &Ref) -> Vec<u8> {
         self.state(map).replica(map).bytes()
     }
+}
+
+#[test]
+fn a_map_the_user_made_reaches_their_other_pc_and_is_written_once() {
+    let (cloud, game) = (Fake::default(), GameId::parse("wand:1").unwrap());
+    let (mut a, mut b) = (Pc::new(), Pc::new());
+    a.own.create(&game, "Cave");
+    for pc in [&mut a, &mut b] {
+        assert_eq!(pc.round(&cloud).unwrap(), Report::default());
+    }
+    assert_eq!(b.own.of(&game), a.own.of(&game));
+    let puts = cloud.puts.load(Ordering::Relaxed);
+    assert!(a.round(&cloud).is_ok() && b.round(&cloud).is_ok());
+    assert_eq!((puts, cloud.puts.load(Ordering::Relaxed)), (2, 2));
 }
 
 #[test]
@@ -449,12 +465,12 @@ fn hotkeys_go_with_a_round_and_are_written_only_when_they_change() {
     assert_eq!(b.keys.as_ref().unwrap().global(Global::Minimap), None);
 
     // A body of this format that is no document counts as damage.
-    let stranger = keys::KIND.name(&"ab".repeat(super::cursor::DEVICE_BYTES));
+    let stranger = small::KEYS.kind.name(&"ab".repeat(super::cursor::DEVICE_BYTES));
     block_on(cloud.put(&stranger, br#"{"v":1}"#.to_vec(), None)).unwrap();
     assert_eq!(b.round(&cloud).unwrap().damaged, 1);
 
     // A newer build's own document is left as it is.
-    let own = keys::KIND.name(&a.cursor.device);
+    let own = small::KEYS.kind.name(&a.cursor.device);
     let newer = br#"{"v":99}"#.to_vec();
     block_on(cloud.put(&own, newer.clone(), None)).unwrap();
     a.keys.as_mut().unwrap().choose(&Target::Global(Global::Minimap), Choice::Default);

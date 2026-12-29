@@ -19,7 +19,7 @@ const VERSION: u32 = 1;
 /// A mark's key, an id of the map's source: bounded, as it is read from a file another PC wrote.
 const MAX_KEY: usize = 512;
 /// A stamp is milliseconds since 1970: this is past the year 30000, so a stamp can always be moved past.
-const MAX_STAMP: u64 = 1 << 50;
+pub(in crate::map) const MAX_STAMP: u64 = 1 << 50;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Replica {

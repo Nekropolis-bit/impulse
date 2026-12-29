@@ -73,8 +73,10 @@ impl Maps {
         held
     }
 
-    fn holds(&self, map: &Ref, cx: &App) -> bool {
-        self.board.read(cx).id() == Some(map)
+    /// As the open game has it: a closed board may still hold another game's.
+    pub(super) fn holds(&self, map: &Ref, cx: &App) -> bool {
+        let board = self.board.read(cx);
+        board.id() == Some(map) && board.game() == self.game.as_ref()
     }
 
     /// The offer of `map`, one of the listed game's, where the big board holds it or may: another open map gives way

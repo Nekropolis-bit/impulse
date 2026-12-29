@@ -48,7 +48,7 @@ impl Maps {
             let mut offers = if run.located().is_some() { self.library.read(cx).game(game)?.maps().to_vec() } else { Vec::new() };
             offers.extend(self.placed_by_user(game));
             put_first(&mut offers, self.trainers.read(cx).game_profile(game).map().as_ref());
-            (!offers.is_empty()).then_some(LiveRun { offers, run })
+            (!offers.is_empty()).then(|| LiveRun { game: game.clone(), offers, run })
         });
         self.live_map.update(cx, |live, cx| live.set_run(run, cx));
     }
