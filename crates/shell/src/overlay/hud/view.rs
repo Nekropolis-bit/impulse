@@ -17,15 +17,15 @@ use super::{CONTEXT, Hud, minimap, toasts};
 use crate::{
     hotkeys::hotkeys_scope,
     library::vacant,
-    map::unmapped,
+    map::{PINS_WIDTH, unmapped},
     overlay::{
         docks::{self, Docked, Spec},
-        layout::{EDGE, GAP, MAP, MINIMAP, MODS, NEARBY, SESSION, TOASTS, TOP, TRACKING},
+        layout::{EDGE, GAP, KEYS, MAP, MAP_DOCK, MINIMAP, MODS, NEARBY, SESSION, TOASTS, TOP, TRACKING},
         warning::chip,
     },
     run::{run_button, session_panel},
     trainer::title,
-    ui::{assets::Icon, key, text::t},
+    ui::{assets::Icon, floating, key, text::t},
 };
 
 impl Render for Hud {
@@ -34,6 +34,9 @@ impl Render for Hud {
         let game = game.as_deref();
         let (mapped, minimapped) = (self.maps.read(cx).mapped(), self.minimapped(cx));
         let hold = |spec: &Spec, cx: &App| {
+            if self.peeking {
+                return None;
+            }
             let content = self.content(spec, game, mapped, minimapped, cx)?;
             Some(Docked { content, tweaks: self.tweaks.iter().find(|(id, _)| *id == spec.id).map(|(_, tweaks)| tweaks.clone()) })
         };
@@ -47,10 +50,12 @@ impl Render for Hud {
             .on_action(cx.listener(Self::find_mod))
             .relative()
             .size_full()
-            .bg(Hsla { a: 0.4, ..tk.stage.base })
-            .child(self.bar(game, minimapped, cx))
+            .when(!self.peeking, |hud| hud.bg(Hsla { a: 0.4, ..tk.stage.base }).child(self.bar(game, minimapped, cx)))
             .children(frames)
-            .child(self.gear.view(cx))
+            .map(|hud| match self.peeking {
+                true => hud.child(self.pins(cx)),
+                false => hud.child(self.gear.view(cx)),
+            })
             .child(docks::input(&self.docks))
     }
 }
@@ -72,6 +77,10 @@ impl Hud {
             (MINIMAP, Some(_)) if minimapped => minimap::no_live_map(cx).into_any_element(),
             (NEARBY, Some(_)) if minimapped => self.nearby.clone().into_any_element(),
             (TRACKING, Some(_)) if minimapped => self.track.clone().into_any_element(),
+            // While its settings are open: else it would only lie over the map.
+            (KEYS, _) if mapped && self.docks.read(cx).is_shown(&MAP_DOCK) && self.map.read(cx).shows_pins() => {
+                self.keys.clone().into_any_element()
+            }
             (SESSION, Some(game)) if game.installed() => div().p(tk.u(4.)).child(self.session(game, cx)).into_any_element(),
             (TOASTS, _) => {
                 let (choices, left) = (self.settings.read(cx).prefs().toasts, self.docks.read(cx).on_left(spec));
@@ -79,6 +88,12 @@ impl Hud {
             }
             _ => return None,
         })
+    }
+
+    /// The map's settings of its pins, while these are seen in the game.
+    fn pins(&self, cx: &App) -> Div {
+        let panel = floating(cx).occlude().absolute().top(px(EDGE)).bottom(px(EDGE)).right(px(EDGE)).w(px(PINS_WIDTH)).overflow_hidden();
+        panel.child(self.map.read(cx).pins().clone())
     }
 
     /// The bar over the docks: the game's title (with the fullscreen warning's chip), the docks' toggles and CLOSE, the

@@ -1,10 +1,11 @@
 //! Pin markers and group icons as images: each look is an SVG rendered once and kept.
 
 mod symbol;
+mod world;
 
 use std::sync::Arc;
 
-use client::map::state::Face;
+use client::map::{state::Face, world::Style};
 use gpui_kit::{
     AnyElement, App, DevicePixels, Hsla, RenderImage, Rgba, SvgSize, Window, component::h_flex, div, img, prelude::*, px, rgb, size,
 };
@@ -15,6 +16,8 @@ use tweak_ui::tokens;
 
 use symbol::{Emblem, PICTURE, brightness, hex, marker_svg};
 pub use symbol::{FOUND_OPACITY, GROUP_CELL, GROUP_RADIUS, HEAD_ABOVE, HEAD_RADIUS, Look, Marker, MarkerPalette, SIZE, TIP, ink};
+use world::Art;
+pub use world::{Detail, Drawn, Figure, Label, LabelAt, Line, Piece, Pose, UNDER, Word, above, head, height, lettering};
 
 impl MarkerPalette {
     pub fn of(cx: &App) -> Self {
@@ -55,7 +58,8 @@ struct Body {
     marker: Marker,
     scale: u32,
     palette: MarkerPalette,
-    style: Option<client::map::world::Style>,
+    /// In the game's own world.
+    world: Option<(Style, Detail)>,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -63,6 +67,8 @@ enum Key {
     Marker(Body, Head),
     Icon((usize, usize), u32, u32),
     Picture(Face, u32),
+    /// Of a pin's label in the game's world.
+    Word(Word, u32),
 }
 
 #[derive(Default)]
@@ -75,23 +81,29 @@ pub struct Images {
 impl Images {
     /// One sprite at device resolution, including the picture once it loads.
     pub fn marker(&mut self, marker: Marker, icon: GroupIcon, scale: f32, palette: MarkerPalette, cx: &App) -> Option<Arc<RenderImage>> {
-        self.sprite(Body { marker, scale: scale.to_bits(), palette, style: None }, icon, cx)
+        self.sprite(Body { marker, scale: scale.to_bits(), palette, world: None }, icon, cx)
     }
 
+    /// As it stands in the game's own world, and the point of it that is on its place, in device pixels.
     pub fn world(
         &mut self,
         marker: Marker,
         icon: GroupIcon,
+        (style, detail): (Style, Detail),
         scale: f32,
-        style: client::map::world::Style,
         cx: &App,
-    ) -> Option<Arc<RenderImage>> {
-        let palette = MarkerPalette { dark: 0x080b12, light: 0xffffff, accent: 0x74ffe0 };
-        self.sprite(Body { marker, scale: scale.to_bits(), palette, style: Some(style) }, icon, cx)
+    ) -> Option<(Arc<RenderImage>, [f32; 2])> {
+        let art = Art::of(style, detail);
+        let (left, top) = art.tip();
+        // One dot for every icon it does not show.
+        let icon = if art.icon().is_some() { icon } else { GroupIcon::Default };
+        let image =
+            self.sprite(Body { marker, scale: scale.to_bits(), palette: world::PALETTE, world: Some((style, detail)) }, icon, cx)?;
+        Some((image, [left as f32 * scale, top as f32 * scale]))
     }
 
     fn sprite(&mut self, body: Body, icon: GroupIcon, cx: &App) -> Option<Arc<RenderImage>> {
-        let Body { marker, scale, palette, style } = body;
+        let Body { marker, scale, palette, world } = body;
         let scale = f32::from_bits(scale);
         let (head, emblem) = match icon {
             GroupIcon::Glyph(at, glyph) => (Head::Glyph(at), Emblem::Glyph(&glyph.path)),
@@ -101,23 +113,25 @@ impl Images {
         self.made
             .entry(Key::Marker(body, head))
             .or_insert_with(|| {
-                let (width, height) = marker.look.pixels(scale);
+                let art = world.map(|(style, detail)| Art::of(style, detail));
+                let factor = f64::from(scale) * art.map_or(marker.look.scale(), |_| 1.);
+                let (width, height) = art.map_or(SIZE, Art::size);
                 let make = || {
-                    let svg = match style {
-                        Some(style) => symbol::world_svg(marker, emblem, palette, style),
+                    let svg = match art {
+                        Some(art) => art.draw(marker, emblem),
                         None => marker_svg(marker, emblem, palette),
                     };
-                    render(&svg, width, height, cx)
+                    render(&svg, (width * factor).round() as u32, (height * factor).round() as u32, cx)
                 };
                 let GroupIcon::Picture(_, picture) = icon else { return make() };
                 let sprite = self.bodies.entry(body).or_insert_with(make).clone()?;
+                let Some(within) = art.map_or(Some(PICTURE), Art::icon) else { return Some(sprite) };
                 let shade = match (marker.look, marker.found) {
-                    _ if style.is_some() => Shade::Plain,
-                    (Look::Selected, _) => Shade::Tint(marker.ink(palette)),
+                    (Look::Selected, _) if art.is_none() => Shade::Tint(marker.ink(palette)),
                     (_, true) => Shade::Gray,
                     _ => Shade::Plain,
                 };
-                Some(composed(sprite, picture, f64::from(scale) * marker.look.scale(), shade))
+                Some(composed(sprite, picture, within, factor, shade))
             })
             .clone()
     }
@@ -195,12 +209,17 @@ fn fitted(picture: &RgbaImage, side: u32, shade: Shade) -> RgbaImage {
     square
 }
 
-/// `sprite` with `picture` laid over its head, where `PICTURE` falls at `factor` on whole device pixels.
-fn composed(sprite: Arc<RenderImage>, picture: &RgbaImage, factor: f64, shade: Shade) -> Arc<RenderImage> {
+/// `sprite` with `picture` laid over its head, where its left, top and side fall at `factor` on whole device pixels.
+fn composed(
+    sprite: Arc<RenderImage>,
+    picture: &RgbaImage,
+    (left, top, side): (f64, f64, f64),
+    factor: f64,
+    shade: Shade,
+) -> Arc<RenderImage> {
     let (width, height) = (sprite.size(0).width.0 as u32, sprite.size(0).height.0 as u32);
     let Some(mut base) = sprite.as_bytes(0).and_then(|bytes| RgbaImage::from_raw(width, height, bytes.to_vec())) else { return sprite };
     let snap = |at: f64| (at * factor).round();
-    let (left, top, side) = PICTURE;
     // Both are BGRA, straight alpha, so the blend is channel-order blind.
     imageops::overlay(&mut base, &fitted(picture, snap(side) as u32, shade), snap(left) as i64, snap(top) as i64);
     Arc::new(RenderImage::new([Frame::new(base)]))
@@ -247,7 +266,7 @@ mod tests {
     use gpui_kit::RenderImage;
     use image::{Frame, Rgba, RgbaImage};
 
-    use super::{Shade, composed, fitted};
+    use super::{PICTURE, Shade, composed, fitted};
 
     #[test]
     fn a_tinted_picture_keeps_its_shape_in_the_tint() {
@@ -276,7 +295,7 @@ mod tests {
     #[test]
     fn a_picture_lands_on_the_sprite_at_a_whole_pixel_inset() {
         let picture = RgbaImage::from_pixel(8, 8, Rgba([255, 0, 0, 255]));
-        let image = composed(sprite([10, 20, 30, 255]), &picture, 1., Shade::Plain);
+        let image = composed(sprite([10, 20, 30, 255]), &picture, PICTURE, 1., Shade::Plain);
         assert_eq!(pixel(&image, 6, 10), [0, 0, 255, 255], "PICTURE's 5.5, 9.5 snapped, BGRA");
         assert_eq!(pixel(&image, 5, 10), [10, 20, 30, 255]);
         assert_eq!(pixel(&image, 6, 9), [10, 20, 30, 255]);
@@ -288,7 +307,7 @@ mod tests {
     fn a_clear_picture_pixel_leaves_the_sprite_and_a_half_one_blends() {
         let mut picture = RgbaImage::from_pixel(15, 15, Rgba([0, 0, 0, 0]));
         picture.put_pixel(1, 1, Rgba([255, 255, 255, 128]));
-        let image = composed(sprite([0, 0, 0, 255]), &picture, 1., Shade::Plain);
+        let image = composed(sprite([0, 0, 0, 255]), &picture, PICTURE, 1., Shade::Plain);
         assert_eq!(pixel(&image, 6, 10), [0, 0, 0, 255]);
         let [blue, _, _, alpha] = pixel(&image, 7, 11);
         // imageops truncates the floating-point blend to bytes.

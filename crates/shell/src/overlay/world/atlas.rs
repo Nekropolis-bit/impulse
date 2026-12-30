@@ -13,18 +13,26 @@ const GAP: u32 = 1;
 
 #[derive(PartialEq, Eq, Hash)]
 pub(super) enum Key {
-    Marker(ImageId),
-    Hint(model::Key, i18n::Key),
-    Corners(bool),
-    Name(SharedString),
-    Digit(char),
-    End,
+    /// Of a pin.
+    Piece(ImageId),
+    /// The ways a moved pin goes, by their keys.
+    Road([Option<SharedString>; 6]),
+    /// What to hold for the keys.
+    Hold(SharedString),
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct Part {
     pub corner: [u16; 2],
     pub size: [u16; 2],
+}
+
+impl Part {
+    /// Without what is `under` its neighbours on the left and on the right.
+    pub fn inner(self, under: u16) -> Self {
+        let ([left, top], [width, height]) = (self.corner, self.size);
+        Self { corner: [left + under, top], size: [width - 2 * under, height] }
+    }
 }
 
 pub(super) struct Atlas {
@@ -111,10 +119,10 @@ mod tests {
     #[test]
     fn parts_never_touch_and_keep_their_place() {
         let mut atlas = Atlas::new(1.);
-        let mut put = |digit, width| atlas.part(Key::Digit(digit), || Some(image(width, 20, [255, 100, 0, 51])));
-        let parts = [put('a', 600), put('b', 600), put('c', 300)].map(Option::unwrap);
+        let mut put = |name: &'static str, width| atlas.part(Key::Hold(name.into()), || Some(image(width, 20, [255, 100, 0, 51])));
+        let parts = [put("a", 600), put("b", 600), put("c", 300)].map(Option::unwrap);
         assert_eq!(parts.map(|part| part.corner), [[1, 1], [1, 22], [602, 22]]);
-        assert_eq!(put('a', 7).unwrap().corner, [1, 1], "made once");
+        assert_eq!(put("a", 7).unwrap().corner, [1, 1], "made once");
         let bgra = atlas.fresh().unwrap();
         let texel = |x: usize, y: usize| &bgra[(y * 1024 + x) * 4..][..4];
         assert_eq!((texel(1, 1), texel(600, 20)), (&[51, 20, 0, 51][..], &[51, 20, 0, 51][..]));
@@ -125,29 +133,18 @@ mod tests {
     #[test]
     fn it_grows_under_what_is_in_it() {
         let mut atlas = Atlas::new(1.);
-        let mut put = |digit, height| atlas.part(Key::Digit(digit), || Some(image(1000, height, [255; 4]))).unwrap().corner;
-        assert_eq!([put('a', 200), put('b', 400)], [[1, 1], [1, 202]]);
+        let mut put =
+            |name: &'static str, height| atlas.part(Key::Hold(name.into()), || Some(image(1000, height, [255; 4]))).unwrap().corner;
+        assert_eq!([put("a", 200), put("b", 400)], [[1, 1], [1, 202]]);
         let bgra = atlas.fresh().unwrap();
         assert_eq!((atlas.size, bgra.len()), ((1024, 1024), 1024 * 1024 * 4));
         assert_eq!([1, 200, 201, 202, 601, 602].map(|y| bgra[(y * 1024 + 1) * 4]), [255, 255, 0, 255, 255, 0]);
     }
 
     #[test]
-    fn returning_to_a_hint_needs_no_new_pixels() {
-        use crate::ui::key;
-        use client::bindings::Global;
-        let mut atlas = Atlas::new(2.);
-        let hint = || Key::Hint(Global::PinSave.default_key(), key::WORLD_SAVE);
-        let first = atlas.part(hint(), || Some(image(80, 50, [255; 4]))).unwrap();
-        assert!(atlas.fresh().is_some());
-        assert_eq!(atlas.part(hint(), || panic!("redrawn")).unwrap().corner, first.corner);
-        assert!(atlas.fresh().is_none());
-    }
-
-    #[test]
     fn what_has_no_room_is_told() {
         let mut atlas = Atlas::new(1.);
-        assert!(atlas.part(Key::End, || Some(image(1000, 2000, [0; 4]))).is_some() && !atlas.full);
-        assert!(atlas.part(Key::Digit('1'), || Some(image(100, 100, [0; 4]))).is_none() && atlas.full);
+        assert!(atlas.part(Key::Hold("a".into()), || Some(image(1000, 2000, [0; 4]))).is_some() && !atlas.full);
+        assert!(atlas.part(Key::Hold("b".into()), || Some(image(100, 100, [0; 4]))).is_none() && atlas.full);
     }
 }

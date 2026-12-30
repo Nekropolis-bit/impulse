@@ -13,7 +13,7 @@ mod wire;
 use model::{Cheat, Chord, Key, Kind, Ref, Trigger};
 
 pub use clashes::Bound;
-pub use global::Global;
+pub use global::{Global, Pinning};
 pub use layer::Flags;
 pub use numpad::Adapted;
 pub(crate) use wire::{VERSION as WIRE, readable};
@@ -123,7 +123,7 @@ impl Store {
     /// `global`'s key; the overlay's own always has one.
     pub fn global(&self, global: Global) -> Option<Key> {
         let key = self.saved.global.key(global);
-        key.or_else(|| global.required().then(|| global.default_key()))
+        key.or_else(|| global.default_key().filter(|_| global.required()))
     }
 
     /// Each way the app's own hotkeys fire.

@@ -24,8 +24,8 @@ const GROUPS: [(Message, &[Global]); 7] = [
     (key::OVERLAY_DOCK_MINIMAP, &[Global::Minimap, Global::ZoomIn, Global::ZoomOut]),
     (key::OVERLAY_DOCK_NEARBY, &[Global::MarkNearby, Global::ShowNearby, Global::TeleportNearby, Global::TeleportBack]),
     (key::OVERLAY_DOCK_TRACKING, &[Global::TrackNext]),
-    (key::HOTKEYS_GROUP_PINS, &[Global::PinHere, Global::PinShot, Global::PinThere, Global::PinPut]),
-    (key::WORLD_FOCUS, &Global::FOCUS),
+    (key::HOTKEYS_GROUP_PINS, &[Global::Pins, Global::PinHere, Global::PinShot, Global::PinThere, Global::PinPut]),
+    (key::WORLD_FOCUS, &[Global::PinFound, Global::PinTrack, Global::PinTravel, Global::PinEdit, Global::PinWheel]),
     (key::WORLD_EDITING, &Global::EDIT),
 ];
 

@@ -26,7 +26,7 @@ use crate::{
     hotkeys::HotkeySettings,
     library::{Games, TablesList},
     log_view::{LogEvent, LogView},
-    map::{MapEvent, MapView},
+    map::{MapEvent, MapView, PinControls},
     overlay::{Entered, Hud, OverlaySettings, Slices, pin_caps},
     plugins::PluginsView,
     remote::RemoteView,
@@ -213,8 +213,8 @@ fn map(owners: &Owners, window: &mut Window, cx: &mut Context<Page>) -> Entity<M
     let Owners { paths, library, maps, hotkeys, sync, .. } = owners;
     let chip = cx.new(|cx| SyncChip::new(sync.clone(), cx));
     cx.subscribe_in(&chip, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::SYNC, window, cx)).detach();
-    let pin_caps = pin_caps(hotkeys, cx);
-    cx.new(|cx| MapView::new(maps.clone(), library, paths, pin_caps, chip.into(), window, cx))
+    let pins = PinControls { caps: pin_caps(hotkeys, cx), settings: &owners.settings, trainers: &owners.trainers, hotkeys };
+    cx.new(|cx| MapView::new(maps.clone(), library, paths, pins, chip.into(), window, cx))
 }
 
 /// Settings with the tabs the other slices draw.

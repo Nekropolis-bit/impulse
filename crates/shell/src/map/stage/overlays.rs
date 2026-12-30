@@ -245,6 +245,7 @@ impl Stage {
                     chip(Text::Code, format!("{ax} {x:.0} · {ay} {y:.0} · {az} {z:.0}").into(), tk.color.accent.ink, tk.color.accent.edge)
                 })
             })
+            .children(self.sign.clone())
             .when_some(board.note.as_ref(), |strip, failure| {
                 strip.child(chip(Text::Meta, failed(cx, key::TELEPORT_FAILED, failure), tk.color.warning.ink, tk.color.warning.edge))
             })

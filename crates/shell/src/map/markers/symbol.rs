@@ -110,7 +110,7 @@ pub fn marker_svg(marker: Marker, icon: Emblem<'_>, palette: MarkerPalette) -> S
     )
 }
 
-fn emblem(icon: Emblem<'_>, ink: u32) -> String {
+pub(super) fn emblem(icon: Emblem<'_>, ink: u32) -> String {
     match icon {
         Emblem::Picture => String::new(),
         Emblem::Glyph(path) => {
@@ -121,7 +121,7 @@ fn emblem(icon: Emblem<'_>, ink: u32) -> String {
     }
 }
 
-fn check(found: bool, palette: MarkerPalette) -> String {
+pub(super) fn check(found: bool, palette: MarkerPalette) -> String {
     if found {
         format!(
             r#"<circle cx="20" cy="4" r="4.6" fill="{}" stroke="{}"/><path d="{TICK}" fill="none" stroke="{}" stroke-width="1.5"/>"#,
@@ -132,28 +132,6 @@ fn check(found: bool, palette: MarkerPalette) -> String {
     } else {
         String::new()
     }
-}
-
-pub(super) fn world_svg(marker: Marker, icon: Emblem<'_>, palette: MarkerPalette, style: client::map::world::Style) -> String {
-    use client::map::world::Style;
-    let shape = match style {
-        Style::Medal => "M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22Z",
-        Style::Diamond => "M12 -1L23.5 12 12 25 .5 12Z",
-        Style::Flag => "M2 2H22V19L12 24 2 19Z",
-    };
-    let tail = if marker.look == Look::Selected { "M6 22l6 4 6-4M6 27l6 4 6-4" } else { "M8 27l4 4 4-4" };
-    let rim = if marker.look == Look::Selected { palette.accent } else { palette.light };
-    let fill = hex(marker.fill);
-    let glyph = emblem(icon, ink(marker.fill, palette));
-    let check = check(marker.found, palette);
-    let rim = hex(rim);
-    format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VIEW_BOX}" stroke-linejoin="round">
-        <path d="{shape}" fill="{fill}" stroke="#080b12" stroke-width="3"/>
-        <path d="{shape}" fill="{fill}" stroke="{rim}" stroke-width="1.25"/>
-        <g fill="none"><path d="{tail}" stroke="#080b12" stroke-width="4"/><path d="{tail}" stroke="{rim}" stroke-width="2"/></g>
-        {glyph}{check}</svg>"##
-    )
 }
 
 pub(super) fn hex(color: u32) -> String {

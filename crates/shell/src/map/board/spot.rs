@@ -7,7 +7,7 @@ use model::Ref;
 use super::{Board, BoardEvent, Pinned, Place};
 use crate::Load;
 
-/// A pin `Then::Found` marked: its name, and its group with the group's count after.
+/// A pin `Then::Mark` marked found: its name, and its group with the group's count after.
 #[derive(Clone)]
 pub struct Found {
     pub name: SharedString,
@@ -25,7 +25,8 @@ pub struct Spot {
 pub enum Then {
     /// Its card, the camera on it.
     Open(Pinned),
-    Found(Pinned),
+    /// Found, or not.
+    Mark(Pinned, bool),
 }
 
 impl Board {
@@ -44,10 +45,10 @@ impl Board {
         match then {
             Then::Open(Pinned::Map(id)) => self.select_id(&id, cx),
             Then::Open(Pinned::Mine(id)) => self.select_mark(id, true, cx),
-            Then::Found(pin) => {
+            Then::Mark(pin, on) => {
                 let Some(place) = pin.place(map) else { return };
-                self.set_found(std::slice::from_ref(&place), true, cx);
-                if let Some(found) = self.found(&place) {
+                self.set_found(std::slice::from_ref(&place), on, cx);
+                if on && let Some(found) = self.found(&place) {
                     cx.emit(BoardEvent::Found(found));
                 }
             }

@@ -12,6 +12,7 @@ impl Layers for Draws {
     fn hide(&self, _: u32) {}
     fn interact(&self, _: u32, _: bool) {}
     fn block(&self, _: bool) {}
+    fn hide_button(&self, _: u8) {}
     fn cursor(&self, _: u32, _: Cursor) {}
     fn world(&self, _: &[String], _: bool) -> Result<World, Failure> {
         unreachable!("no pins in the world")

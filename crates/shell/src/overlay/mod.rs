@@ -23,7 +23,7 @@ mod world;
 use std::sync::Arc;
 
 use blocking::unblock;
-use client::bindings::Global;
+use client::bindings::{Global, Pinning};
 use foreground::{Away, Watch};
 use futures::channel::mpsc;
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task, WeakEntity, Window};
@@ -55,6 +55,10 @@ enum Mode {
 }
 
 struct Pressed(Global);
+/// The key that holds the wheel open went up. `acts`: in the game, not on the way out of it.
+struct LetGo {
+    acts: bool,
+}
 
 /// The live game as the HUD sees it; emitted on change.
 #[derive(Clone, Copy, PartialEq)]
@@ -71,9 +75,9 @@ pub(super) struct Layer {
     playing: Playing,
     /// `Hotkeys`' app keys, read again as they change.
     keys: Vec<(Global, Key)>,
-    // PIN THERE is on: its other key puts the pin.
-    aiming: bool,
-    editing: bool,
+    // Up with the pins' settings alone: the pins stand in the game behind them.
+    peeking: bool,
+    pinning: Pinning,
     fast: u8,
     asks: mpsc::UnboundedSender<Ask>,
     hwnd: Option<HWND>,
@@ -111,6 +115,8 @@ impl Layer {
         let keys = Self::keys_of(hotkeys.read(cx));
         cx.subscribe(hotkeys, |layer, hotkeys, _: &GlobalsChanged, cx| {
             layer.keys = Self::keys_of(hotkeys.read(cx));
+            // Bound anew, a held key would do what is picked.
+            cx.emit(LetGo { acts: false });
             layer.bind_keys(cx);
             cx.notify();
         })
@@ -139,8 +145,8 @@ impl Layer {
             mode: Mode::Window { armed: None },
             playing: Playing::Idle,
             keys,
-            aiming: false,
-            editing: false,
+            peeking: false,
+            pinning: Pinning::default(),
             fast: 0,
             asks,
             hwnd,
@@ -233,6 +239,16 @@ impl Layer {
         matches!(self.mode, Mode::Over { .. })
     }
 
+    pub fn peeking(&self) -> bool {
+        self.peeking
+    }
+
+    /// Clears the overlay away but for the pins' settings, until it leaves or `on` is false.
+    pub fn peek(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.peeking = on && self.is_over();
+        cx.notify();
+    }
+
     /// The game's window is in front, the overlay not over it.
     pub fn in_front(&self) -> bool {
         matches!(self.playing, Playing::Front(_))
@@ -262,8 +278,8 @@ impl Layer {
         self.in_game.read(cx).off()
     }
 
-    pub fn hotkey(&self) -> Key {
-        self.key(Global::Overlay).unwrap_or(Global::Overlay.default_key())
+    pub fn hotkey(&self) -> Option<Key> {
+        self.key(Global::Overlay).or(Global::Overlay.default_key())
     }
 
     /// The game in front was in exclusive fullscreen as the overlay went over it: the layer may not show over it.
@@ -293,12 +309,13 @@ impl Layer {
         };
         let mut bound = Vec::new();
         for &(global, key) in &self.keys {
-            if !global.active(self.aiming, self.editing) {
+            if !global.active(self.pinning) {
                 continue;
             }
             let (press, release) = match global {
                 Global::Overlay => (Ask::Toggle, None),
                 Global::PinFast => (Ask::Speed(true), Some(send(Ask::Speed(false)))),
+                Global::PinWheel => (Ask::Extra(global), Some(send(Ask::LetGo))),
                 _ => (Ask::Extra(global), None),
             };
             let action = send(press);
@@ -310,23 +327,37 @@ impl Layer {
                 release: release.clone(),
             }));
         }
+        let waited = [Global::PinPut, Global::PinWheel].into_iter().filter(|global| global.active(self.pinning));
+        let button = waited.filter_map(|global| self.key(global)?.button()).next();
+        if let Some(layers) = self.in_game.read(cx).layers() {
+            layers.hide_button(button.unwrap_or(0));
+        }
         self.input.update(cx, |input, cx| input.bind_overlay(bound, cx));
     }
 
     /// Binds PIN THERE's other key, a mouse button by default, only while it is waited for: the game loses it meanwhile.
     pub fn set_aiming(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.aiming = on;
+        self.pinning.aiming = on;
         self.bind_keys(cx);
     }
 
+    /// Binds the wheel's key, a mouse button by default, only while a pin is aimed at, for the same reason.
+    pub fn set_wheel(&mut self, on: bool, cx: &mut Context<Self>) {
+        if on != self.pinning.wheel {
+            self.pinning.wheel = on;
+            self.bind_keys(cx);
+        }
+    }
+
     fn set_editing(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.editing = on;
+        self.pinning.editing = on;
         self.fast = 0;
         self.bind_keys(cx);
     }
 
     fn set(&mut self, mode: Mode, cx: &mut Context<Self>) {
         self.mode = mode;
+        self.peeking = false;
         self.publish(cx);
         cx.notify();
     }
@@ -383,3 +414,4 @@ impl Layer {
 
 impl EventEmitter<Playing> for Layer {}
 impl EventEmitter<Pressed> for Layer {}
+impl EventEmitter<LetGo> for Layer {}

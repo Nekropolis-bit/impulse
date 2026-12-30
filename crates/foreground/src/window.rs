@@ -12,8 +12,8 @@ use windows::{
         },
         UI::WindowsAndMessaging::{
             EnumWindows, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, PostMessageW, SW_HIDE,
-            SW_RESTORE, SW_SHOW, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, SetForegroundWindow, ShowWindow, WM_MOUSEFIRST, WM_MOUSEHWHEEL,
-            WM_MOUSELAST, WM_MOUSEWHEEL,
+            SW_RESTORE, SW_SHOW, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, SetCursorPos, SetForegroundWindow, ShowWindow, WM_MOUSEFIRST,
+            WM_MOUSEHWHEEL, WM_MOUSELAST, WM_MOUSEWHEEL,
         },
     },
     core::BOOL,
@@ -108,6 +108,16 @@ pub fn icon_in_previews(window: HWND, on: bool) {
     let _ = unsafe {
         DwmSetWindowAttribute(window, DWMWA_FORCE_ICONIC_REPRESENTATION, (&raw const value).cast(), mem::size_of::<BOOL>() as u32)
     };
+}
+
+/// To a point of the client area of `window`.
+pub fn move_cursor(window: HWND, [x, y]: [i32; 2]) {
+    let mut point = POINT { x, y };
+    // SAFETY: `point` outlives the call; a gone window fails it.
+    if unsafe { ClientToScreen(window, &mut point) }.as_bool() {
+        // SAFETY: plain numbers.
+        let _ = unsafe { SetCursorPos(point.x, point.y) };
+    }
 }
 
 /// Posts a mouse message to `window`; any other message is dropped (the HUD's keys come from the keyboard hook).

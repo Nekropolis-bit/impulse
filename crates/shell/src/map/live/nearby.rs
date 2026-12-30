@@ -219,9 +219,17 @@ impl Nearby {
     }
 }
 
+pub(super) fn group_name(board: &Board, map: &Map, place: &Place) -> Option<SharedString> {
+    let at = match place {
+        Place::Map(index) => map.pins[*index].group,
+        Place::Mine(id) => board.layers.group_of(board.saved.pin(id)?)?,
+    };
+    Some(board.layers.group(at).name.clone().into())
+}
+
 /// What the toast says of `place`, as the board has it now; none for the user's pin gone.
 fn toast_of(board: &Board, map: &Map, id: &Ref, place: Place) -> Option<Toast> {
-    let layers = &board.layers;
+    let group = group_name(board, map, &place);
     let about = |text: &str| Some(plain(text)).filter(|text| !text.trim().is_empty()).map(SharedString::from);
     let spot = Spot { map: id.clone(), pin: place.pinned(map) };
     let lies = |at, position| map.frame.as_ref().map_or(at, |frame| frame.lies(at, position));
@@ -230,7 +238,7 @@ fn toast_of(board: &Board, map: &Map, id: &Ref, place: Place) -> Option<Toast> {
             let pin = &map.pins[index];
             let face = Face {
                 name: pin.name.clone().into(),
-                group: Some(layers.group(pin.group).name.clone().into()),
+                group,
                 color: rgb(map.categories[pin.group.0].color).into(),
                 picture: pin.image.as_ref().map(|image| Picture::Url(image.preview.clone().into())),
                 description: about(&pin.description),
@@ -241,7 +249,7 @@ fn toast_of(board: &Board, map: &Map, id: &Ref, place: Place) -> Option<Toast> {
             let pin = board.saved.pin(&id)?;
             let face = Face {
                 name: pin.name.clone().into(),
-                group: layers.group_of(pin).map(|at| layers.group(at).name.clone().into()),
+                group,
                 color: rgb(pin.color).into(),
                 picture: pin.media.iter().find(|name| !media::is_clip(name)).map(|name| Picture::Kept(name.as_str().into())),
                 description: about(&pin.description),

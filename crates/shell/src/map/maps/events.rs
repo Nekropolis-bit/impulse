@@ -61,7 +61,7 @@ impl Maps {
         }
     }
 
-    /// Only MARK FOUND marks through `Then::Found`. TELEPORT BACK undoes either board's teleport.
+    /// Only MARK FOUND marks through `Then::Mark`. TELEPORT BACK undoes either board's teleport.
     pub(super) fn board_event(&mut self, board: Entity<Board>, event: &BoardEvent, cx: &mut Context<Self>) {
         match event {
             BoardEvent::Moved { .. } if board.read(cx).presenting => cx.emit(MapChange::Player),

@@ -147,7 +147,7 @@ impl Notes {
 
     /// The overlay can open now, with its key.
     pub fn ready(&mut self, cx: &mut Context<Self>) {
-        let toast = ready(key_text(Some(self.layer.read(cx).hotkey())), cx);
+        let toast = ready(key_text(self.layer.read(cx).hotkey()), cx);
         self.push(Kind::Ready, toast, cx);
     }
 
@@ -159,7 +159,7 @@ impl Notes {
     /// It is found: in the place of `look_around`.
     pub fn world_found(&mut self, cx: &mut Context<Self>) {
         if self.maps.read(cx).tie_step(cx).is_some() {
-            let hotkey = Trail::Key(key_text(Some(self.layer.read(cx).hotkey())));
+            let hotkey = Trail::Key(key_text(self.layer.read(cx).hotkey()));
             let toast = edge_toast(t(cx, key::OVERLAY_WORLD_FOUND)).detail(t(cx, key::OVERLAY_WORLD_TIE));
             return self.show(Kind::World, Kind::World.id(), toast.icon(Icon::Pin.path()).trail(hotkey), TURN_SHOWS, cx);
         }
@@ -172,9 +172,8 @@ impl Notes {
         self.rail.update(cx, |rail, cx| rail.dismiss(Kind::World.id(), cx));
     }
 
-    /// Only the button behind the MAP dock's cog looks for it again.
     pub fn world_unfound(&mut self, cx: &mut Context<Self>) {
-        let hotkey = key_text(Some(self.layer.read(cx).hotkey()));
+        let hotkey = key_text(self.layer.read(cx).hotkey());
         let help = tf(cx, key::OVERLAY_WORLD_UNFOUND_HELP, &[("key", Arg::Str(&hotkey))]);
         let toast = edge_toast(t(cx, key::OVERLAY_WORLD_UNFOUND)).detail(help).icon(Icon::Pin.path());
         self.show(Kind::World, Kind::World.id(), toast, TURN_SHOWS, cx);

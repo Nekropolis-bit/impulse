@@ -3,11 +3,16 @@
 use model::{Frame, Point};
 use serde::{Deserialize, Serialize};
 
+use crate::bindings::Global;
+
 /// What the user may pick for `Settings::radius`, in metres.
 pub const RADII: [u16; 6] = [25, 50, 100, 200, 400, 800];
 
 /// What the user may pick for `Settings::most`: more hide the game, and the overlay draws 1024 marks, six or so a pin.
 pub const MOST: [u8; 5] = [10, 20, 30, 50, 100];
+
+/// What the user may pick for `Settings::size`.
+pub const SIZES: [u8; 4] = [75, 100, 125, 150];
 
 /// What the user may pick for `GameProfile::aim`, in hundredths of the picture's height.
 pub const AIMS: [u8; 7] = [0, 5, 10, 15, 20, 25, 30];
@@ -15,12 +20,39 @@ pub const AIMS: [u8; 7] = [0, 5, 10, 15, 20, 25, 30];
 /// What the user may pick for `GameProfile::behind`, in metres; 0: as the camera's own way round the player tells.
 pub const BEHIND: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
+/// Which pins have a label; the tracked one and the one aimed at always do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Names {
+    Sights,
+    #[default]
+    Near,
+    All,
+}
+
+/// What tells the actions on the pin aimed at; their keys work with any.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Help {
+    Off,
+    #[default]
+    Bar,
+    /// Only inside the game: over it, the bar.
+    Wheel,
+}
+
+/// How a pin looks in the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum Style {
     #[default]
-    Medal,
-    Diamond,
+    Round,
+    /// The icon begins it, then come the name, the group and how far it is.
     Flag,
+    /// The icon alone.
+    Icon,
+    Diamond,
+}
+
+impl Style {
+    pub const ALL: [Self; 4] = [Self::Round, Self::Flag, Self::Icon, Self::Diamond];
 }
 
 /// One for all games.
@@ -35,8 +67,20 @@ pub struct Settings {
     /// Pins whose height the map does not tell stand too, at the player's: all the user put on the map by hand.
     pub heightless: bool,
     pub style: Style,
-    pub labels: bool,
-    pub hints: bool,
+    /// In percent, one of `SIZES`: of a pin and its label.
+    pub size: u8,
+    /// Farther pins are smaller, the farthest dots; else all look as those near.
+    pub dynamic: bool,
+    /// Pins that lie one way stand as one.
+    pub grouping: bool,
+    /// Pins behind something in the game are faint. Only inside the game.
+    pub walls: bool,
+    pub names: Names,
+    /// Labels tell only how far the pins are, but for those that always have one.
+    pub brief: bool,
+    pub help: Help,
+    /// The bar shows only while the modifiers its keys take are held. Below, which it tells.
+    pub hold: bool,
     pub found: bool,
     pub track: bool,
     pub teleport: bool,
@@ -50,13 +94,41 @@ impl Default for Settings {
             radius: 100,
             most: 30,
             heightless: false,
-            style: Style::Medal,
-            labels: true,
-            hints: true,
+            style: Style::Round,
+            size: 100,
+            dynamic: true,
+            grouping: true,
+            walls: true,
+            names: Names::Near,
+            brief: false,
+            help: Help::Bar,
+            hold: true,
             found: true,
             track: true,
             teleport: true,
             edit: true,
+        }
+    }
+}
+
+impl Settings {
+    /// Of a pin's own size.
+    pub fn share(&self) -> f32 {
+        f32::from(self.size) / 100.
+    }
+
+    /// Whether the bar tells `key`, one of `Global::FOCUS`.
+    pub fn tells(mut self, key: Global) -> bool {
+        self.telling(key).is_some_and(|on| *on)
+    }
+
+    pub fn telling(&mut self, key: Global) -> Option<&mut bool> {
+        match key {
+            Global::PinFound => Some(&mut self.found),
+            Global::PinTrack => Some(&mut self.track),
+            Global::PinTravel => Some(&mut self.teleport),
+            Global::PinEdit => Some(&mut self.edit),
+            _ => None,
         }
     }
 }
@@ -106,10 +178,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn older_maps_keep_density_and_gain_hints() {
+    fn older_maps_keep_density_and_gain_the_bar() {
         let old: Settings = serde_json::from_str(r#"{"on":false,"radius":400,"most":10,"heightless":true}"#).unwrap();
         assert_eq!(old, Settings { on: false, radius: 400, most: 10, heightless: true, ..Settings::default() });
-        let changed = Settings { hints: false, style: Style::Flag, ..old };
+        let changed = Settings { help: Help::Wheel, names: Names::All, ..old };
         assert_eq!(serde_json::from_str::<Settings>(&serde_json::to_string(&changed).unwrap()).unwrap(), changed);
     }
 

@@ -43,6 +43,7 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - The cheat list's menu, flash and picked rows hold an index, and a collection's edit is the sheet's: `CheatList::drop_state` on any trainer or game change. Keep drafts with `Printed`, never submit on eviction. Readouts do not change the outline; folds and hidden sections can change it without a `TrainerEvent`.
 - `reload` (caches cleared) stops the run first.
 - `keycap` and `clipped` cut text only inside a parent with `min_w_0`.
+- A key in a button is the kit's `capped`, never a `keycap` child with paddings of its own: it stands as far from the end as from the top and bottom.
 - A key no element binds reaches only the window root, when nothing has the focus.
 - Ctrl+K, Ctrl+F and F1 come through `Page`'s keystroke observer, not bindings; Ctrl+F is Settings' search while its dialog is on top; over the game the HUD binds Ctrl+F itself.
 - Header art sits under `image_cache(retain_all(id))`: `img`'s own cache keeps every picture decoded until quit. When the banner is the background, only the stage draws it. A library refresh can change the art without an `Opened` event.

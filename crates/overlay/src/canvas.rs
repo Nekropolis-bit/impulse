@@ -148,6 +148,10 @@ impl Layers for Shown {
         self.overlay.interactive(on);
     }
 
+    fn hide_button(&self, button: u8) {
+        self.overlay.hide_button(button);
+    }
+
     fn cursor(&self, layer: u32, cursor: Cursor) {
         self.with(layer, |layer| layer.cursor(shape(cursor)));
     }
@@ -193,20 +197,19 @@ impl Scene for Seen {
     }
 
     fn show(&self, marks: Vec<WorldMark>) {
-        let mark = |WorldMark { at, sprite }| Mark { at, sprite: cut(sprite) };
+        let mark = |WorldMark { at, sprite, slack }| Mark { at, sprite: cut(sprite), slack, ..Mark::default() };
         self.world.marks(marks.into_iter().map(mark).collect::<Vec<_>>());
     }
 
     fn aim(&self, aimed: Option<WorldAim>) {
         let told = |WorldDistance { ends, digits, from, scale }| Distance { ends: ends.map(cut), digits: digits.map(cut), from, scale };
-        let aim = |WorldAim { at, edge, line, middle, distance, reach, button }| Aim {
+        let aim = |WorldAim { at, edge, line, middle, distance, reach }| Aim {
             at,
             edge: cut(edge),
             line: cut(line),
             middle: cut(middle),
             distance: distance.map(told),
             reach,
-            button,
         };
         self.world.aim(aimed.map(aim));
     }

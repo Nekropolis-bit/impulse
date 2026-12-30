@@ -52,7 +52,7 @@ pub(super) fn sample(choices: ToastChoices, left: bool, layer: &Layer, cx: &App)
     let toasts: Vec<_> = kinds
         .into_iter()
         .map(|kind| match kind {
-            Kind::Ready => notes::ready(key_text(Some(layer.hotkey())), cx),
+            Kind::Ready => notes::ready(key_text(layer.hotkey()), cx),
             Kind::Mods => notes::switched(t(cx, key::OVERLAY_TOASTS_SAMPLE_MOD), true, cx),
             Kind::Teleported => notes::teleported(&Went::Pin(name.clone()), back.clone(), cx),
             Kind::Found => notes::found(name.clone(), Some(group.clone()), Some(Tally { found: 12, total: 40 }), cx),

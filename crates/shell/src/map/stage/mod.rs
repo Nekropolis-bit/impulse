@@ -143,6 +143,8 @@ pub struct Stage {
     more: Option<Entity<More>>,
     // What stands beside the readout, given from above (the sync's state); the minimap has none.
     beside: Option<AnyView>,
+    // The game's camera's state, first beside the readout; given from above too.
+    sign: Option<AnyView>,
     // In the HUD's dock, where `beside` leads nowhere.
     docked: bool,
     // THIS SPOT offers no other download meanwhile; the download's view tells it.
@@ -216,6 +218,7 @@ impl Stage {
             menu: Menu::Closed,
             more: None,
             beside: None,
+            sign: None,
             docked: false,
             transferring: false,
             spot_at: Bounds::default(),
@@ -227,6 +230,11 @@ impl Stage {
             _chip: Task::ready(()),
             _step: Task::ready(()),
         }
+    }
+
+    pub(super) fn set_sign(&mut self, sign: AnyView, cx: &mut Context<Self>) {
+        self.sign = Some(sign);
+        cx.notify();
     }
 
     fn board_changed(&mut self, board: Entity<Board>, cx: &mut Context<Self>) {
@@ -294,6 +302,10 @@ impl Stage {
         cx.notify();
     }
 
+    pub fn has_focus(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
+    }
+
     pub fn take_focus(&self, window: &mut Window, cx: &mut App) {
         self.focus.focus(window, cx);
     }
@@ -306,6 +318,7 @@ impl Stage {
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.shown.target = None;
         (self.drag, self.menu) = (None, Menu::Closed);
         cx.notify();
     }

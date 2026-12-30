@@ -1,36 +1,42 @@
-//! The live map's pins as they stand in the game's own world: which ones, where, and their markers.
+//! The live map's pins as they stand in the game's own world: which ones, where, and what they show.
 
-use std::{rc::Rc, sync::Arc};
+use std::rc::Rc;
 
 use client::map::{
     route,
+    state::Face,
     world::{Around, Settings, closest},
 };
-use gpui_kit::{App, Entity, RenderImage, SharedString};
+use gpui_kit::{App, Entity, SharedString};
 use model::{Frame, Map, Places, Ref};
 
-use super::LiveMap;
+use super::{LiveMap, nearby::group_name};
 use crate::{
     map::{
         board::{Place, plane},
-        markers::{Images, Look, Marker, TIP, appearance},
+        markers::{GroupIcon, Look, Marker, appearance},
     },
     run::{Fix, Tracker},
 };
 
 pub struct Standing {
     pub place: Place,
-    pub tracked: bool,
-    pub found: bool,
     pub teleport: bool,
     pub name: SharedString,
     /// In the coordinates of the map's places; at the player's height when the map does not tell its own.
     pub at: [f64; 3],
+    /// The map does not.
+    pub level: bool,
     /// Along the ground, in metres.
     pub distance: f64,
-    pub marker: Arc<RenderImage>,
-    /// The marker's pixel that is on the place.
-    pub tip: (f64, f64),
+    pub marker: Marker,
+    pub face: Option<Face>,
+}
+
+impl Standing {
+    pub fn tracked(&self) -> bool {
+        self.marker.look == Look::Selected
+    }
 }
 
 /// What a pin put in the game goes on.
@@ -41,8 +47,8 @@ pub struct Ground {
     pub frame: Frame,
 }
 
-/// By the settings, whether pins with no height stand, and the tracked one.
-pub(super) type Stood = Around<(Settings, bool, Option<Place>), Place>;
+/// By the radius and how many, whether pins with no height stand, and the tracked one.
+pub(super) type Stood = Around<(u16, u8, bool, Option<Place>), Place>;
 
 impl LiveMap {
     /// The map whose pins stand in the game now.
@@ -64,16 +70,17 @@ impl LiveMap {
         self.board.read(cx).map.ready()
     }
 
+    pub fn icon<'a>(&'a self, face: Option<&'a Face>, cx: &'a App) -> GroupIcon<'a> {
+        self.board.read(cx).icon(face, cx)
+    }
+
+    pub fn group(&self, place: &Place, cx: &App) -> Option<SharedString> {
+        let board = self.board.read(cx);
+        group_name(board, board.map.ready()?, place)
+    }
+
     /// The tracked pin wherever it is and those the map shows around the `player`, nearest first.
-    pub fn standing(
-        &self,
-        player: Fix,
-        settings: Settings,
-        images: &mut Images,
-        scale: f32,
-        draft: Option<(&Place, [f64; 3])>,
-        cx: &App,
-    ) -> Vec<Standing> {
+    pub fn standing(&self, player: Fix, settings: Settings, draft: Option<(&Place, [f64; 3])>, cx: &App) -> Vec<Standing> {
         let board = self.board.read(cx);
         let Some((map, frame)) = board.map.ready().and_then(|map| Some((map, map.frame.as_ref()?))) else { return Vec::new() };
         let (listing, routed) = (board.listing(map), board.routed().map(|to| to.place));
@@ -92,12 +99,15 @@ impl LiveMap {
             .map(|pin| (frame.lies(plane(pin.at), pin.position), Place::Mine(pin.id.clone())));
         // `order` gives only those that show.
         let shows = |place: &Place| Some(place) != routed.as_ref() && !matches!(place, Place::Map(index) if !listing.shows(*index));
-        let mut stand = |place: &Place| {
+        let stand = |place: &Place| {
             let to = board.locate(place)?;
             let at = draft.map(|(_, at)| at).or(to.position).or_else(|| level.then(|| frame.to_game(to.at, frame.height(here))))?;
             let look = if Some(place) == routed.as_ref() { Look::Selected } else { Look::Plain };
             let (marker, face) = match place {
-                Place::Map(index) => appearance(map, *index, to.found, look),
+                Place::Map(index) => {
+                    let (marker, face) = appearance(map, *index, to.found, look);
+                    (Marker { level: None, ..marker }, face)
+                }
                 Place::Mine(id) => {
                     let (fill, face, found) = marks.appearance(board.saved.pin(id)?);
                     (Marker { fill, look, found, level: None }, face.cloned())
@@ -105,20 +115,19 @@ impl LiveMap {
             };
             Some(Standing {
                 place: place.clone(),
-                tracked: look == Look::Selected,
-                found: to.found,
                 teleport: board.can_teleport_to(place),
                 name: to.name.to_owned().into(),
                 at,
+                level: to.position.is_none(),
                 distance: route::course(frame, here, true, to.at, Some(at)).distance,
-                marker: images.world(marker, board.icon(face.as_ref(), cx), scale, settings.style, cx)?,
-                tip: (TIP.0 * look.scale() * f64::from(scale), TIP.1 * look.scale() * f64::from(scale)),
+                marker,
+                face,
             })
         };
         if let Some((place, _)) = draft {
             return stand(place).into_iter().collect();
         }
-        let (at, by) = (frame.to_map(here), (settings, level, routed.clone()));
+        let (at, by) = (frame.to_map(here), (settings.radius, settings.most, level, routed.clone()));
         let mut around = self.around.borrow_mut();
         let around = around.chosen(frame, at, by, || closest(frame, at, &settings, pins.chain(mine), shows));
         routed.iter().chain(around).filter_map(stand).collect()

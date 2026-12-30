@@ -3,10 +3,9 @@
 
 use std::time::Duration;
 
-use client::bindings::Global;
 use futures::future::{self, Either};
 use gpui_kit::{App, Context};
-use model::{Key, Places, Surface};
+use model::{Places, Surface};
 
 use super::{Painter, Pins, WorldPins};
 use crate::{map::Ground, ui::key};
@@ -22,7 +21,7 @@ impl WorldPins {
             self.end_aim(cx);
             return self.show(cx);
         }
-        if self.layer.read(cx).is_over() {
+        if self.layer.read(cx).is_over() || self.wheel.is_some() {
             return;
         }
         if self.in_game.read(cx).world_over() {
@@ -63,8 +62,7 @@ impl WorldPins {
         let in_game = self.in_game.read(cx);
         let Some(scene) = in_game.scene().filter(|_| !in_game.veiled()) else { return };
         let aimed = self.aim.as_ref().and_then(|_| self.aimed(cx)).zip(self.painted());
-        let button = self.layer.read(cx).key(Global::PinPut).and_then(Key::button).unwrap_or(0);
-        scene.aim(aimed.and_then(|(at, painter)| painter.aim(at, self.counted(cx), self.reach(cx), button)));
+        scene.aim(aimed.and_then(|(at, painter)| painter.aim(at, self.counted(cx), self.span(FARTHEST, cx))));
     }
 
     /// Once its atlas is in the game.
@@ -86,20 +84,20 @@ impl WorldPins {
     }
 
     /// Of the game's frame: its middle, or above it as this game wants.
-    pub(super) fn aimed(&self, cx: &App) -> Option<[u32; 2]> {
+    pub fn aimed(&self, cx: &App) -> Option<[u32; 2]> {
         let (width, height) = self.in_game.read(cx).scene()?.frame()?;
         let above = u32::from(self.trainers.read(cx).game_profile(self.runs.read(cx).live_game()?).aim.unwrap_or(0));
         Some([width / 2, (height / 2).saturating_sub(height * above / 100)])
     }
 
-    /// From the camera, in its units.
-    fn reach(&self, cx: &App) -> f32 {
-        self.counted(cx).map_or(f32::INFINITY, |[_, scale]| FARTHEST / scale.into_iter().fold(0., f32::max))
+    /// So many metres in the camera's units.
+    pub(super) fn span(&self, metres: f32, cx: &App) -> f32 {
+        self.counted(cx).map_or(f32::INFINITY, |[_, scale]| metres / scale.into_iter().fold(0., f32::max))
     }
 
     fn reaches(&self, at: [f32; 3], cx: &App) -> bool {
         let camera = self.in_game.read(cx).scene().and_then(|scene| scene.camera());
-        camera.is_none_or(|camera| (0..3).map(|i| (at[i] - camera.at[i]).powi(2)).sum::<f32>().sqrt() <= self.reach(cx))
+        camera.is_none_or(|camera| (0..3).map(|i| (at[i] - camera.at[i]).powi(2)).sum::<f32>().sqrt() <= self.span(FARTHEST, cx))
     }
 
     fn ask(&mut self, puts: bool, cx: &mut Context<Self>) {

@@ -353,8 +353,9 @@ enum Pin {
 
 /// The map's keys, fixed (`keys.rs`), and their caps: FOLLOW only where the trainer places the player, TELEPORT where it
 /// teleports.
-const MAP_KEYS: [(Key, Key); 8] = [
+const MAP_KEYS: [(Key, Key); 9] = [
     (key::MAP_SIDEBAR, key::MAP_SIDEBAR_KEY),
+    (key::OVERLAY_WORLD, key::WORLD_SIDEBAR_KEY),
     (key::MAP_FIND, key::MAP_SEARCH_KEY),
     (key::MAP_FOLLOW, key::MAP_FOLLOW_KEY),
     (key::MAP_MARK_FOUND, key::MAP_FOUND_KEY),

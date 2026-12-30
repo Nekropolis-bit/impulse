@@ -13,12 +13,10 @@ impl Maps {
     pub fn found_live(&mut self, place: &Place, cx: &mut Context<Self>) {
         let live = self.live_map.read(cx).board.read(cx);
         let (Some(id), Some(map)) = (live.id().cloned(), live.map.ready()) else { return };
-        if live.locate(place).is_none_or(|pin| pin.found) {
-            return;
-        }
+        let Some(found) = live.locate(place).map(|pin| pin.found) else { return };
         let pin = place.pinned(map);
         if self.hold(&id, false, cx) {
-            self.board.update(cx, |board, cx| board.then(&id, Then::Found(pin), cx));
+            self.board.update(cx, |board, cx| board.then(&id, Then::Mark(pin, !found), cx));
         }
     }
 

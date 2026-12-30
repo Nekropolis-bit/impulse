@@ -3,33 +3,41 @@
 
 mod aim;
 mod atlas;
+mod crowd;
+mod cues;
 mod edit;
 mod eye;
 mod focus;
-mod hints;
-mod label;
 mod painter;
+mod road;
+mod sight;
+mod stand;
+mod wheel;
 
 use std::time::Duration;
 
+use futures::StreamExt;
 use gpui_kit::{Context, Entity, Task};
-use model::{CanvasEvent, Frame, Places};
+use model::{CanvasEvent, Frame, Modifiers};
 
 use super::{
     Layer,
     cards::notes::Notes,
-    in_game::{InGame, InGameEvent},
+    in_game::{InGame, InGameEvent, WHEEL_LAYER},
 };
 use crate::{
     map::{LiveMap, Maps},
     run::{GameEvent, Lease, Runs, Tracker},
     settings::Settings,
     trainer::Trainers,
-    ui::text::Texts,
 };
 pub(super) use eye::Eye;
 use eye::EyeEvent;
 use painter::Painter;
+pub(super) use sight::Sight;
+use wheel::Wheel;
+
+const WM_MOUSEMOVE: u32 = 0x200;
 
 /// The camera is the overlay's to follow, in each frame: this is for the player's place and what the labels say.
 const EVERY: Duration = Duration::from_millis(250);
@@ -46,7 +54,13 @@ pub(super) struct WorldPins {
     notes: Entity<Notes>,
     pins: Option<Pins>,
     focus: Option<(client::map::Place, [f64; 3])>,
+    // One of those that part at the crosshair.
+    fan: Option<client::map::Place>,
     edit: Option<edit::Draft>,
+    // What the bar of keys tells, and the modifiers held for it.
+    sight: Option<Sight>,
+    held: Modifiers,
+    wheel: Option<Wheel>,
     // PIN THERE is on, with what it asked last.
     aim: Option<Task<()>>,
     // This canvas draws no marks.
@@ -78,6 +92,9 @@ impl WorldPins {
         let live = maps.read(cx).live_map().clone();
         cx.subscribe(&in_game, |pins, _, event: &InGameEvent, cx| {
             match event {
+                InGameEvent::Canvas(CanvasEvent::Input { layer: WHEEL_LAYER, message: WM_MOUSEMOVE, lparam, .. }) => {
+                    return pins.turn_wheel([*lparam as i16, (*lparam >> 16) as i16].map(i32::from), cx);
+                }
                 InGameEvent::Canvas(CanvasEvent::Input { .. }) => return,
                 InGameEvent::Gone => pins.markless = false,
                 _ => {}
@@ -103,11 +120,30 @@ impl WorldPins {
         cx.observe(settings, |pins, _, cx| pins.settle(cx)).detach();
         cx.subscribe(layer, |pins, _, playing: &super::Playing, cx| {
             if !matches!(playing, super::Playing::Front(_)) {
+                pins.close_wheel(false, cx);
                 pins.cancel_edit(cx);
                 pins.end_aim(cx);
             }
         })
         .detach();
+        cx.subscribe(layer, |pins, _, &super::LetGo { acts }, cx| pins.close_wheel(acts, cx)).detach();
+        let input = layer.read(cx).input.clone();
+        if let Some(mut held) = input.update(cx, |input, _| input.held_modifiers()) {
+            cx.spawn(async move |pins, cx| {
+                while let Some(held) = held.next().await {
+                    let told = pins.update(cx, |pins, cx| {
+                        pins.held = held;
+                        if pins.focus.is_some() {
+                            pins.show(cx);
+                        }
+                    });
+                    if told.is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
         // The HUD hides the pins at once.
         cx.observe(layer, |pins, layer, cx| {
             if layer.read(cx).is_over() {
@@ -128,7 +164,11 @@ impl WorldPins {
             notes: notes.clone(),
             pins: None,
             focus: None,
+            fan: None,
             edit: None,
+            sight: None,
+            held: Modifiers::default(),
+            wheel: None,
             aim: None,
             markless: false,
         }
@@ -150,7 +190,10 @@ impl WorldPins {
         self.pins = wanted.and_then(|(frame, tracker)| self.open(frame, tracker, cx));
         if self.pins.is_none() {
             self.end_aim(cx);
+            self.show(cx);
         }
+        self.sight = None;
+        cx.notify();
     }
 
     fn open(&self, frame: Option<Frame>, tracker: Entity<Tracker>, cx: &mut Context<Self>) -> Option<Pins> {
@@ -172,71 +215,32 @@ impl WorldPins {
             self.end_aim(cx);
             self.cancel_edit(cx);
         }
-        let aimed = self.aimed(cx);
-        let (Some(Pins { frame, tracker, painter, .. }), in_game) = (&mut self.pins, self.in_game.read(cx)) else { return };
-        let Some(scene) = in_game.scene() else { return self.cancel_edit(cx) };
-        if in_game.veiled() {
-            // A shot hides the marks for a moment: an edit waits for them.
-            self.focus = None;
-            return;
-        }
-        let Some(size) = scene.frame() else { return self.cancel_edit(cx) };
-        let live = self.live.read(cx);
-        let Some(map) = live.copy(cx) else {
-            scene.show(Vec::new());
-            return self.cancel_edit(cx);
-        };
-        let painter = match painter {
-            Some(painter) if painter.serves(size, map, cx.global::<Texts>().revision()) => painter,
-            _ => {
+        let stood = self.stand(cx);
+        if stood.is_none() {
+            if let Some(scene) = self.in_game.read(cx).scene() {
                 scene.show(Vec::new());
-                scene.aim(None);
-                // An edit is of the map it began on, however its marks are drawn.
-                let kept = painter.as_ref().is_some_and(|painter| painter.holds(map));
-                *painter = Some(Painter::new(size, map, cx));
-                self.focus = None;
-                if !kept {
-                    self.cancel_edit(cx);
-                }
-                return;
             }
-        };
-        let fit = self.eye.read(cx).fit().filter(|_| map.places == Places::Trainer);
-        let layer = self.layer.read(cx);
-        let player = frame.as_ref().and_then(|frame| tracker.read(cx).on(frame));
-        let Some(player) = player.filter(|_| (map.places == Places::Camera || fit.is_some()) && !layer.is_over()) else {
-            scene.show(Vec::new());
-            return self.cancel_edit(cx);
-        };
-        let settings = self.settings.read(cx).prefs().world;
-        let draft = self.edit.as_ref().map(|draft| (&draft.place, draft.at));
-        let pins = live.standing(player, settings, &mut painter.images, painter.scale, draft, cx);
-        let focus = if draft.is_some() {
-            if pins.is_empty() {
-                scene.show(Vec::new());
-                return self.cancel_edit(cx);
-            }
-            Some(0)
-        } else if layer.in_front() && self.aim.is_none() && self.eye.read(cx).sees() && !pins.is_empty() {
-            let held = self.focus.as_ref().map(|(place, _)| place);
-            aimed.and_then(|aim| focus::pick(&pins, fit.as_ref(), scene.projection()?, aim, size.1, held))
-        } else {
-            None
-        };
-        self.focus = focus.map(|i| (pins[i].place.clone(), pins[i].at));
-        let hints = hints::Hints {
-            layer,
-            settings,
-            writable: focus.is_some() && self.maps.read(cx).can_mark_live(cx),
-            editing: draft.is_some(),
-            confirming: self.edit.as_ref().is_some_and(|draft| draft.confirming(std::time::Instant::now())),
-            ring: !in_game.world_over(),
-        };
-        let marks = painter.marks(&pins, fit.as_ref(), focus, hints, cx);
-        if let Some(bgra) = painter.atlas.fresh() {
-            scene.atlas(painter.atlas.size, bgra);
+            self.cancel_edit(cx);
         }
-        scene.show(marks);
+        let sight = stood.flatten();
+        if self.sight != sight {
+            let parts = |sight| Option::map(sight, |sight: &Sight| &sight.can);
+            if let Some(open) = &mut self.wheel
+                && parts(self.sight.as_ref()) != parts(sight.as_ref())
+            {
+                // They moved under the mouse: it has to point anew.
+                open.pick = None;
+            }
+            self.sight = sight;
+            cx.notify();
+        }
+        let sight = self.sight.as_ref().filter(|sight| !sight.can.is_empty() && self.edit.is_none() && self.eye.read(cx).sees());
+        let wheel = sight.is_some() && self.wheels(cx);
+        if !wheel && self.wheel.is_some() {
+            // Closed, it shows anew: a neighbour may take the key at once.
+            return self.close_wheel(false, cx);
+        }
+        self.layer.update(cx, |layer, cx| layer.set_wheel(wheel, cx));
         self.draw_aim(cx);
     }
 }

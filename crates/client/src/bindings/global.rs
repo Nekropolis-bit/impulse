@@ -1,10 +1,23 @@
 //! The app's own hotkeys, shared by every game.
 
-use model::{Key, Modifiers, Trigger, mouse::RBUTTON};
+use model::{
+    Key, Modifiers, Trigger,
+    mouse::{MBUTTON, RBUTTON, WHEEL_DOWN, WHEEL_UP},
+};
 
 const CTRL_SHIFT: Modifiers = Modifiers { control: true, shift: true, alt: false, win: false };
 const NONE: Modifiers = Modifiers { control: false, shift: false, alt: false, win: false };
 const RIGHT_SHIFT: u8 = 0xA1;
+
+/// What goes on with the pins in the game: some keys act only meanwhile.
+#[derive(Clone, Copy, PartialEq, Default)]
+pub struct Pinning {
+    /// A place for a pin is looked for.
+    pub aiming: bool,
+    pub editing: bool,
+    /// A pin is aimed at, and the wheel may open on it.
+    pub wheel: bool,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Global {
@@ -12,6 +25,7 @@ pub enum Global {
     Minimap,
     ZoomIn,
     ZoomOut,
+    Pins,
     PinHere,
     PinShot,
     PinThere,
@@ -25,6 +39,7 @@ pub enum Global {
     PinTrack,
     PinTravel,
     PinEdit,
+    PinWheel,
     PinLeft,
     PinRight,
     PinUp,
@@ -38,11 +53,12 @@ pub enum Global {
 }
 
 impl Global {
-    pub const ALL: [Global; 27] = [
+    pub const ALL: [Global; 29] = [
         Self::Overlay,
         Self::Minimap,
         Self::ZoomIn,
         Self::ZoomOut,
+        Self::Pins,
         Self::PinHere,
         Self::PinShot,
         Self::PinThere,
@@ -56,6 +72,7 @@ impl Global {
         Self::PinTrack,
         Self::PinTravel,
         Self::PinEdit,
+        Self::PinWheel,
         Self::PinLeft,
         Self::PinRight,
         Self::PinUp,
@@ -82,16 +99,18 @@ impl Global {
         Self::PinDelete,
     ];
 
-    pub const fn default_key(self) -> Key {
+    /// `None`: bound only by who wants it.
+    pub const fn default_key(self) -> Option<Key> {
         let letter = match self {
             Self::Overlay => b'O',
             Self::Minimap => b'M',
             Self::ZoomIn => 0xBB,
             Self::ZoomOut => 0xBD,
+            Self::Pins => return None,
             Self::PinHere => b'P',
             Self::PinShot => b'S',
             Self::PinThere => b'X',
-            Self::PinPut => return Key::new(NONE, RBUTTON),
+            Self::PinPut => return Some(Key::new(NONE, RBUTTON)),
             Self::MarkNearby => b'F',
             Self::ShowNearby => b'N',
             Self::TeleportNearby => b'T',
@@ -101,47 +120,50 @@ impl Global {
             Self::PinTrack => b'K',
             Self::PinTravel => b'J',
             Self::PinEdit => b'E',
-            Self::PinLeft => return Key::new(NONE, 0x25),
-            Self::PinRight => return Key::new(NONE, 0x27),
-            Self::PinUp => return Key::new(NONE, 0x26),
-            Self::PinDown => return Key::new(NONE, 0x28),
-            Self::PinFar => return Key::new(NONE, 0x21),
-            Self::PinNear => return Key::new(NONE, 0x22),
-            Self::PinFast => return Key::new(NONE, 0xA0),
-            Self::PinSave => return Key::new(NONE, 0x0D),
-            Self::PinCancel => return Key::new(NONE, 0x1B),
-            Self::PinDelete => return Key::new(NONE, 0x2E),
+            Self::PinWheel => return Some(Key::new(NONE, MBUTTON)),
+            Self::PinLeft => return Some(Key::new(NONE, 0x25)),
+            Self::PinRight => return Some(Key::new(NONE, 0x27)),
+            Self::PinUp => return Some(Key::new(NONE, 0x26)),
+            Self::PinDown => return Some(Key::new(NONE, 0x28)),
+            Self::PinFar => return Some(Key::new(NONE, 0x21)),
+            Self::PinNear => return Some(Key::new(NONE, 0x22)),
+            Self::PinFast => return Some(Key::new(NONE, 0xA0)),
+            Self::PinSave => return Some(Key::new(NONE, 0x0D)),
+            Self::PinCancel => return Some(Key::new(NONE, 0x1B)),
+            Self::PinDelete => return Some(Key::new(NONE, 0x2E)),
         };
-        Key::new(CTRL_SHIFT, letter)
+        Some(Key::new(CTRL_SHIFT, letter))
     }
 
     pub fn required(self) -> bool {
         matches!(self, Self::Overlay | Self::PinPut | Self::PinCancel)
     }
 
-    pub fn active(self, aiming: bool, editing: bool) -> bool {
-        if self == Self::PinPut {
-            aiming
-        } else if Self::EDIT.contains(&self) {
-            editing
-        } else {
-            true
+    pub fn active(self, now: Pinning) -> bool {
+        match self {
+            Self::PinPut => now.aiming,
+            Self::PinWheel => now.wheel,
+            _ => now.editing || !Self::EDIT.contains(&self),
         }
     }
 
     /// What fires it bound to `key`: Faster's own is Shift, of either side.
     pub fn triggers(self, key: Key) -> impl Iterator<Item = Trigger> {
-        let other = (self == Self::PinFast && key == self.default_key()).then(|| Key::new(NONE, RIGHT_SHIFT));
+        let other = (self == Self::PinFast && Some(key) == self.default_key()).then(|| Key::new(NONE, RIGHT_SHIFT));
         [key].into_iter().chain(other).map(Trigger::of)
     }
 
     pub(super) fn key(self, vks: impl IntoIterator<Item = u8>) -> Option<Key> {
         let vks: Vec<_> = vks.into_iter().collect();
-        if self.default_key().vks().eq(vks.iter().copied()) {
-            // Faster's is a modifier alone, which no chosen key may be.
-            Some(self.default_key())
+        // Faster's is a modifier alone, which no chosen key may be.
+        let default = self.default_key().filter(|key| key.vks().eq(vks.iter().copied()));
+        if default.is_some() {
+            default
         } else if self == Self::PinPut {
             Key::any(vks)
+        } else if self == Self::PinWheel {
+            // A notch cannot be held.
+            Key::any(vks).filter(|key| !matches!(key.button(), Some(WHEEL_UP | WHEEL_DOWN)))
         } else if Self::EDIT.contains(&self) {
             // Plain keys work with the speed modifier. Raw mouse buttons can leak into the game.
             Key::any(vks).filter(|key| key.button().is_none() && key.vks().count() == 1)
@@ -157,6 +179,7 @@ impl Global {
             Self::Minimap => "minimap",
             Self::ZoomIn => "zoom-in",
             Self::ZoomOut => "zoom-out",
+            Self::Pins => "pins",
             Self::PinHere => "pin-here",
             Self::PinShot => "pin-shot",
             Self::PinThere => "pin-there",
@@ -170,6 +193,7 @@ impl Global {
             Self::PinTrack => "pin-track",
             Self::PinTravel => "pin-travel",
             Self::PinEdit => "pin-edit",
+            Self::PinWheel => "pin-wheel",
             Self::PinLeft => "pin-left",
             Self::PinRight => "pin-right",
             Self::PinUp => "pin-up",

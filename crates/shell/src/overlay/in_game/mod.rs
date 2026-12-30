@@ -14,7 +14,7 @@ use std::{
 };
 
 use blocking::unblock;
-use client::profile::OverlayMode;
+use client::{library::GameId, profile::OverlayMode};
 use futures::{StreamExt, stream::BoxStream};
 use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, MirrorFence, MirrorFrame, ScrollCursor, Task, WeakEntity};
 use i18n::Key;
@@ -38,8 +38,10 @@ pub(super) const GLANCE_LAYER: u32 = 1;
 pub(super) const NEARBY_LAYER: u32 = 2;
 pub(super) const TOASTS_LAYER: u32 = 3;
 pub(super) const TRACKING_LAYER: u32 = 4;
+pub(super) const KEYS_LAYER: u32 = 5;
+pub(super) const WHEEL_LAYER: u32 = 6;
 /// Every layer: a shot hides them all.
-const LAYERS: [u32; 5] = [HUD_LAYER, GLANCE_LAYER, NEARBY_LAYER, TOASTS_LAYER, TRACKING_LAYER];
+const LAYERS: [u32; 7] = [HUD_LAYER, GLANCE_LAYER, NEARBY_LAYER, TOASTS_LAYER, TRACKING_LAYER, KEYS_LAYER, WHEEL_LAYER];
 // Past it the overlay enters anyway: a small windowed game.
 const MAIN_WINDOW_WITHIN: Duration = Duration::from_secs(60);
 const MAIN_WINDOW_POLL: Duration = Duration::from_millis(500);
@@ -158,15 +160,22 @@ impl InGame {
         in_game
     }
 
-    /// The live game's overlay: its own mode, else the app's.
-    fn mode(&self, cx: &App) -> OverlayMode {
-        let own = self.runs.read(cx).live_game().and_then(|game| self.trainers.read(cx).game_profile(game).overlay());
-        Self::preferred(own, self.settings.read(cx))
+    /// `game`'s own mode, else the app's.
+    fn mode_of(&self, game: Option<&GameId>, cx: &App) -> OverlayMode {
+        Self::preferred(game.and_then(|game| self.trainers.read(cx).game_profile(game).overlay()), self.settings.read(cx))
     }
 
     /// The mode selected for a game, before any runtime fallback.
     pub fn preferred(own: Option<OverlayMode>, settings: &Settings) -> OverlayMode {
         own.unwrap_or(settings.prefs().overlay()).here()
+    }
+
+    /// Whether what works only inside `game` does: as it runs, else by its mode.
+    pub(super) fn inside(&self, game: Option<&GameId>, cx: &App) -> bool {
+        match game.is_some() && self.runs.read(cx).live_game() == game {
+            true => self.coming() || self.size().is_some() && !self.world_over(),
+            false => self.mode_of(game, cx) == OverlayMode::InGame,
+        }
     }
 
     /// The live game's overlay is OFF: no canvas, no keys, no HUD.
@@ -188,7 +197,7 @@ impl InGame {
 
     /// Resolves the live game's mode again and tells OFF's change: whether IN-GAME's changed.
     fn remode(&mut self, cx: &mut Context<Self>) -> bool {
-        let (was, now) = (self.mode, self.mode(cx));
+        let (was, now) = (self.mode, self.mode_of(self.runs.read(cx).live_game(), cx));
         self.mode = now;
         if was != now {
             log::debug!("overlay: the mode is {now:?}");

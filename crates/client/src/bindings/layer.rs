@@ -152,8 +152,8 @@ impl Layer {
         match self.kept(global.name(), 0) {
             Some(Kept::Bound(vks)) => global.key(vks.iter().filter_map(|&vk| u8::try_from(vk).ok())),
             Some(Kept::Unbound) => None,
-            Some(Kept::Base) => Some(global.default_key()),
-            None => (!self.blank(0)).then(|| global.default_key()),
+            Some(Kept::Base) => global.default_key(),
+            None => global.default_key().filter(|_| !self.blank(0)),
         }
     }
 }

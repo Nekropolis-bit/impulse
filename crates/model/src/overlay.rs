@@ -34,6 +34,8 @@ pub trait Layers: Send {
     fn interact(&self, layer: u32, on: bool);
     /// The overlay takes all of the game's input and shows the cursor.
     fn block(&self, on: bool);
+    /// Raw input tells the game nothing of a mouse button, by its virtual key, until 0: it would go past our hook.
+    fn hide_button(&self, button: u8);
     /// The pointer's shape over `layer`.
     fn cursor(&self, layer: u32, cursor: Cursor);
     /// Looks for the game's camera, in the place of the world before: by the ways `known` from an earlier run at once, else in the
@@ -116,6 +118,9 @@ pub struct Sprite {
 pub struct WorldMark {
     pub at: [f32; 3],
     pub sprite: Sprite,
+    /// Inside a game whose depth is known it fades behind what is nearer by more than this, in the marks' units. 0: it never does. Marks
+    /// of one place fade together.
+    pub slack: f32,
 }
 
 /// A ring of dots with one in the middle: those of its edge lie below those of its line.
@@ -129,8 +134,6 @@ pub struct WorldAim {
     pub distance: Option<WorldDistance>,
     /// Farther from the camera than this, in its units, nothing is shown.
     pub reach: f32,
-    /// The mouse button that puts the pin, by its virtual key: raw input would tell the game of it past our hook. 0 for none.
-    pub button: u8,
 }
 
 /// How far what a ring lies on is, beside it: it follows the aim in every frame, so the overlay in the game counts it.

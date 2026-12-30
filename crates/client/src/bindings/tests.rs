@@ -102,11 +102,11 @@ fn the_overlays_own_key_is_never_without_one() {
     assert!(store.choose(&overlay, Choice::Bound(chord(&[0xA2, 0x70]))));
     assert_eq!(store.global(Global::Overlay), Key::from_vks([0xA2, 0x70]));
     store.unset(&Scope::Global);
-    assert_eq!(store.global(Global::Overlay), Some(Global::Overlay.default_key()));
+    assert_eq!(store.global(Global::Overlay), Global::Overlay.default_key());
     assert_eq!(store.global(Global::Minimap), None);
     assert!(store.chose(&Scope::Global));
     store.reset(&Scope::Global);
-    assert_eq!(store.global(Global::Minimap), Some(Global::Minimap.default_key()));
+    assert_eq!(store.global(Global::Minimap), Global::Minimap.default_key());
     assert!(!store.chose(&Scope::Global));
 }
 
@@ -115,11 +115,13 @@ fn editing_keys_are_temporary_and_clash_on_rebind() {
     let paths = temp_paths();
     let mut store = Store::load(&paths);
     for global in Global::EDIT {
-        assert!(!global.active(false, false) && !global.active(true, false) && global.active(false, true));
+        let now = Pinning { aiming: true, editing: false, wheel: true };
+        assert!(!global.active(now) && global.active(Pinning { editing: true, ..Pinning::default() }));
     }
     assert!(!store.choose(&Target::Global(Global::PinCancel), Choice::Unbound));
     let left = Target::Global(Global::PinLeft);
     assert!(!store.choose(&left, Choice::Bound(chord(&[4]))));
+    assert!(!store.choose(&Target::Global(Global::PinWheel), Choice::Bound(chord(&[0x0A]))), "a notch cannot be held");
     assert!(store.choose(&left, Choice::Bound(chord(&[0x27]))));
     let clashes = Store::load(&paths).clashes([]);
     assert_eq!(clashes[&left], [Target::Global(Global::PinRight)]);
@@ -131,8 +133,10 @@ fn every_default_is_a_key_its_own_hotkey_takes() {
     let mut store = Store::load(&paths);
     for global in Global::ALL {
         let default = global.default_key();
-        assert!(store.choose(&Target::Global(global), Choice::Bound(default.chord().unwrap())), "{global:?}");
-        assert_eq!(Store::load(&paths).global(global), Some(default), "{global:?}");
+        assert_eq!(store.global(global), default, "{global:?}");
+        let Some(key) = default else { continue };
+        assert!(store.choose(&Target::Global(global), Choice::Bound(key.chord().unwrap())), "{global:?}");
+        assert_eq!(Store::load(&paths).global(global), default, "{global:?}");
     }
     assert!(!store.choose(&Target::Global(Global::PinLeft), Choice::Bound(chord(&[0xA0]))), "a modifier is only Faster's");
 }

@@ -36,6 +36,10 @@ pub struct Modifiers {
 }
 
 impl Modifiers {
+    const fn of(bits: u8) -> Self {
+        Self { control: bits & CONTROL != 0, alt: bits & ALT != 0, shift: bits & SHIFT != 0, win: bits & WIN != 0 }
+    }
+
     const fn bits(self) -> u8 {
         const fn bit(on: bool, bit: u8) -> u8 {
             if on { bit } else { 0 }
@@ -49,7 +53,7 @@ impl Modifiers {
             .iter()
             .filter(|&&(_, sides, generic)| sides.iter().any(|&side| held(side)) || generic.is_some_and(&held))
             .fold(0, |all, &(bit, ..)| all | bit);
-        Self { control: bits & CONTROL != 0, alt: bits & ALT != 0, shift: bits & SHIFT != 0, win: bits & WIN != 0 }
+        Self::of(bits)
     }
 }
 
@@ -88,6 +92,11 @@ impl Key {
     pub fn vks(self) -> impl Iterator<Item = u8> {
         let modifiers = MODIFIERS.into_iter().filter(move |&(bit, ..)| self.modifiers & bit != 0).map(|(_, [left, _], _)| left);
         modifiers.chain([self.vk])
+    }
+
+    /// Its modifiers, and the key without them.
+    pub fn parts(self) -> (Modifiers, Self) {
+        (Modifiers::of(self.modifiers), Self { modifiers: 0, ..self })
     }
 
     pub fn chord(self) -> Option<Chord> {

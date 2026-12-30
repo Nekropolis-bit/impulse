@@ -25,7 +25,8 @@ The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The 
 - Anything laid over the stage calls `occlude()`. Clips paint with `paint_surface` on the window's D3D11 device, never through the atlas. Pin links open only `http(s)`.
 
 ## Traps
-- The map's keys (`keys.rs`): Escape, Ctrl+F, Ctrl+B anywhere in it; the rest only on the canvas's layer, so a field never takes them.
+- One side at a time (`client::map::screen::Side`): the places on the left or the pins' settings on the right (`pins/`), in the window and in the overlay's dock alike. What only the overlay knows, the way into the game and the camera, comes to the map as views (`MapView::set_slots`); the camera's stays under the scroll, for all of it hangs on that, and its icon (`sign`) beside the readout, in a dock too. Its rows are the kit's `setting_row`.
+- The map's keys (`keys.rs`): Escape, Ctrl+F, Ctrl+B, Ctrl+P anywhere in it; the rest only on the canvas's layer, so a field never takes them.
 - Images are freed through `window.drop_image` in the window that drew them, never what the last frame drew or a load just brought. A window's atlas holds one copy for all its views: `KeptPictures::want` gives back what a window draws no more.
 - A snapshot copy is shared only between the same map, game, revision and locale; a board taking the other's before it `settled` loads its own too.
 - Each open stage owns its pin buffer. The map and minimap can share the map copy, not the mutable visibility mask.

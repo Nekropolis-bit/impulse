@@ -13,7 +13,7 @@ use tweak_ui::{
 use super::{Hotkeys, menu::keys_menu};
 use crate::{
     settings::Setting,
-    ui::{key, redraw_on, text::t},
+    ui::{assets::Icon, key, redraw_on, text::t},
 };
 
 pub struct GlobalCap {
@@ -81,6 +81,7 @@ pub fn caption(global: Global) -> Message {
         Global::Minimap => key::OVERLAY_MINIMAP_HOTKEY,
         Global::ZoomIn => key::OVERLAY_ZOOM_IN_HOTKEY,
         Global::ZoomOut => key::OVERLAY_ZOOM_OUT_HOTKEY,
+        Global::Pins => key::WORLD_SHOW,
         Global::PinHere => key::MAP_PIN_HERE,
         Global::PinShot => key::MAP_PIN_SHOT,
         Global::PinThere => key::MAP_PIN_THERE,
@@ -89,6 +90,7 @@ pub fn caption(global: Global) -> Message {
         Global::PinTrack => key::WORLD_TRACK,
         Global::PinTravel => key::MAP_TELEPORT,
         Global::PinEdit => key::WORLD_EDIT,
+        Global::PinWheel => key::WORLD_WHEEL,
         Global::PinLeft => key::WORLD_LEFT,
         Global::PinRight => key::WORLD_RIGHT,
         Global::PinUp => key::WORLD_UP,
@@ -107,6 +109,17 @@ pub fn caption(global: Global) -> Message {
     }
 }
 
+/// The short name and glyph of a `Global::FOCUS` action.
+pub fn pin_action(global: Global) -> (Message, Icon) {
+    match global {
+        Global::PinFound => (key::MAP_FOUND, Icon::Check),
+        Global::PinTrack => (caption(global), Icon::Navigation),
+        Global::PinTravel => (caption(global), Icon::Zap),
+        Global::PinEdit => (caption(global), Icon::Move),
+        _ => unreachable!("not a pin action"),
+    }
+}
+
 /// What `global`'s key does, as its Settings row says.
 pub fn hint(global: Global) -> Message {
     match global {
@@ -114,6 +127,7 @@ pub fn hint(global: Global) -> Message {
         Global::Minimap => key::OVERLAY_MINIMAP_HOTKEY_HINT,
         Global::ZoomIn => key::OVERLAY_ZOOM_IN_HOTKEY_HINT,
         Global::ZoomOut => key::OVERLAY_ZOOM_OUT_HOTKEY_HINT,
+        Global::Pins => key::WORLD_SHOW_HELP,
         Global::PinHere => key::HOTKEYS_PIN_HERE_HINT,
         Global::PinShot => key::HOTKEYS_PIN_SHOT_HINT,
         Global::PinThere => key::HOTKEYS_PIN_THERE_HINT,
@@ -122,6 +136,7 @@ pub fn hint(global: Global) -> Message {
         Global::PinTrack => key::WORLD_TRACK_HELP,
         Global::PinTravel => key::WORLD_TRAVEL_HELP,
         Global::PinEdit => key::WORLD_EDIT_HELP,
+        Global::PinWheel => key::WORLD_WHEEL_HELP,
         Global::PinLeft | Global::PinRight => key::WORLD_SIDE_HELP,
         Global::PinUp | Global::PinDown => key::WORLD_HEIGHT_HELP,
         Global::PinFar | Global::PinNear => key::WORLD_DEPTH_HELP,

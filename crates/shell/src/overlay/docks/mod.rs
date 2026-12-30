@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::ui::assets::Icon;
 use frame::HEADER;
 pub(super) use frame::{Docked, bar_button, bar_slot, below_header, frame, input, tall, toggles};
-pub(super) use tweaks::{Tweaks, WIDTH as TWEAKS_WIDTH, key_row, list, pref, press_row, stops_row, switch_row};
+pub(super) use tweaks::{Tweaks, WIDTH as TWEAKS_WIDTH, key_row, list, pref, stops_row, switch_row};
 
 pub(super) struct Spec {
     pub id: &'static str,
@@ -35,6 +35,8 @@ pub(super) struct Spec {
     pub fits: bool,
     /// Flush with the screen's left or right edge, whichever half it is dropped in.
     pub edge: bool,
+    /// No toggle and no way to close it: what it holds tells when it shows.
+    pub bare: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -95,8 +97,8 @@ impl Docks {
         self.find(spec.id).map_or(spec.shown, |placed| placed.shown)
     }
 
-    /// Whether `spec`'s settings are open: its content may show what they change.
-    pub fn tweaking(&self, spec: &Spec) -> bool {
+    /// Whether `spec`'s settings are open.
+    fn tweaking(&self, spec: &Spec) -> bool {
         self.tweaking == Some(spec.id)
     }
 

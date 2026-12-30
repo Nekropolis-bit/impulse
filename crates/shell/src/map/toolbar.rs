@@ -1,6 +1,6 @@
-//! The map's toolbar: the sidebar's switch, a tab per map of the game and one more of the user's own; in the modal also the
-//! link to another title's maps and the close.
+//! The map tabs between the two sidebar switches.
 
+use client::map::screen::Side;
 use gpui_kit::{Context, IntoElement, component::h_flex, prelude::*, px};
 use model::MapOffer;
 use tweak_ui::{
@@ -10,7 +10,6 @@ use tweak_ui::{
 
 use super::{
     MapEvent, MapView,
-    keys::ToggleSidebar,
     panel::{linkable, linked, unlink},
 };
 use crate::ui::{assets::Icon, key, text::t};
@@ -36,8 +35,17 @@ impl MapView {
             .overflow_x_scroll()
             .children(maps.offers().iter().enumerate().map(tab))
             .child(add);
-        let sidebar = icon_button("map-sidebar", t(cx, key::MAP_SIDEBAR), icon(Icon::Sidebar.path(), 14., tk.color.text_3), 32., cx)
-            .on_press(cx.listener(|view, _, window, cx| view.toggle_sidebar(&ToggleSidebar, window, cx)));
+        let switch = |side, id: &'static str, name, glyph: Icon, shortcut| {
+            let active = self.side == side;
+            let ink = if active { tk.color.accent.ink } else { tk.color.text_3 };
+            let name = format!("{} ({})", t(cx, name), t(cx, shortcut));
+            icon_button(id, name, icon(glyph.path(), 15., ink), 32., cx)
+                .aria_toggled(active.into())
+                .on_press(cx.listener(move |view, _, window, cx| view.toggle_side(side, window, cx)))
+                .tipped()
+        };
+        let sidebar = switch(Side::Places, "map-sidebar", key::MAP_SIDEBAR, Icon::Sidebar, key::MAP_SIDEBAR_KEY);
+        let pins = switch(Side::Pins, "map-pins", key::OVERLAY_WORLD, Icon::Standing, key::WORLD_SIDEBAR_KEY);
         let bar = bar(Edge::Bottom, cx)
             .h(px(44.))
             .flex_none()
@@ -49,7 +57,7 @@ impl MapView {
             .child(text(Text::Meta, t(cx, key::MAP_TITLE), cx).text_color(tk.color.text_3))
             .child(tabs);
         if self.docked {
-            return bar;
+            return bar.child(pins);
         }
         // A game with maps of its own takes a plugin's by hand only.
         let link = linkable(maps, cx).then(|| {
@@ -66,6 +74,6 @@ impl MapView {
         });
         let close = icon_button("map-close", t(cx, key::CLOSE), icon(Icon::Close.path(), 12., tk.color.text_3), 32., cx)
             .on_press(cx.listener(|_, _, _, cx| cx.emit(MapEvent::Close)));
-        bar.children(link).children(unlink).child(close)
+        bar.children(link).children(unlink).child(pins).child(close)
     }
 }

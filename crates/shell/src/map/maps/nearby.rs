@@ -53,7 +53,7 @@ impl Maps {
         if !self.hold(&map, false, cx) {
             return log::warn!("MARK FOUND: the map is not the open game's");
         }
-        self.board.update(cx, |board, cx| board.then(&map, Then::Found(pin), cx));
+        self.board.update(cx, |board, cx| board.then(&map, Then::Mark(pin, true), cx));
         let nearby = self.live_map.read(cx).nearby().clone();
         nearby.update(cx, |nearby, cx| nearby.dismiss(cx));
     }

@@ -70,7 +70,7 @@ pub enum BoardEvent {
     Bring { to: Point, close: bool },
     /// The trainer moved the player to `to`, from where the run's last fix with its height had them.
     Teleported { to: [f64; 3], from: Option<[f64; 3]> },
-    /// `Then::Found` marked a pin.
+    /// `Then::Mark` marked a pin found.
     Found(Found),
     /// A pin of the user's was deleted, to say so: what shows came with `Filtered`.
     MarkDeleted,

@@ -14,6 +14,7 @@ const CONFIRM: Duration = Duration::from_secs(3);
 pub(super) struct Draft {
     pub place: Place,
     pub at: [f64; 3],
+    from: [f64; 3],
     until: Option<Instant>,
 }
 
@@ -26,6 +27,18 @@ enum Change {
 }
 
 impl Draft {
+    pub fn new(place: Place, at: [f64; 3]) -> Self {
+        Self { place, at, from: at, until: None }
+    }
+
+    /// How far it went: along the ground and up, in metres.
+    pub fn moved(&self, frame: &Frame) -> [f64; 2] {
+        let up = frame.axes[2];
+        let way = [0, 1, 2].map(|i| (self.at[i] - self.from[i]) / frame.metre);
+        let along = (0..3).filter(|&i| i != up).map(|i| way[i].powi(2)).sum::<f64>().sqrt();
+        [along, way[up]]
+    }
+
     pub fn disarm(&mut self) {
         self.until = None;
     }
@@ -109,7 +122,7 @@ impl WorldPins {
             Global::PinTrack => self.maps.update(cx, |maps, cx| maps.track_live(&place, cx)),
             Global::PinTravel => self.maps.update(cx, |maps, cx| maps.travel_live(&place, cx)),
             Global::PinEdit if self.maps.update(cx, |maps, cx| maps.edit_live(&place, cx)) => {
-                self.edit = Some(Draft { place, at: *at, until: None });
+                self.edit = Some(Draft::new(place, *at));
                 self.layer.update(cx, |layer, cx| layer.set_editing(true, cx));
             }
             _ => return,
@@ -181,18 +194,21 @@ mod tests {
 
     #[test]
     fn a_ring_move_cancels_delete_and_remains_a_preview() {
-        let mut draft = Draft { place: Place::Mine("pin".into()), at: [0.; 3], until: None };
+        let mut draft = Draft::new(Place::Mine("pin".into()), [0.; 3]);
         let now = Instant::now();
         draft.press(Global::PinDelete, now, [0.; 3]);
         draft.move_to([1., 2., 3.]);
         assert_eq!(draft.at, [1., 2., 3.]);
+        let frame = Frame { metre: 0.5, ..Frame::straight([0, 1, 2], Point { x: 0., y: 0. }, (0.001, 0.001)) };
+        let [along, up] = draft.moved(&frame);
+        assert_eq!(((along * 100.).round(), up), (447., 6.));
         assert!(!draft.confirming(now));
         assert_eq!(draft.press(Global::PinDelete, now, [0.; 3]), Change::Preview);
     }
 
     #[test]
     fn deletion_needs_two_fresh_presses_without_a_move() {
-        let mut draft = Draft { place: Place::Mine("a".into()), at: [0.; 3], until: None };
+        let mut draft = Draft::new(Place::Mine("a".into()), [0.; 3]);
         let now = Instant::now();
         let mut press = |action, time| draft.press(action, time, [0.; 3]);
         assert_eq!(press(Global::PinDelete, now), Change::Preview);
