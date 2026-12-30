@@ -20,7 +20,7 @@ use i18n::{Arg, Key};
 use model::FailureKind;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Callout, Press, Size, Variant, callout, capped, icon, panel, pressable, pressable_on_media, styled, text},
+    widgets::{Callout, Press, Size, Variant, callout, capped, icon, markdown_as, panel, pressable, pressable_on_media, styled, text},
 };
 
 use super::{
@@ -31,7 +31,7 @@ use crate::{
     trainer::Trainers,
     ui::{
         assets::Icon,
-        key,
+        key, open_web,
         text::{self as texts, t, tf, why},
     },
 };
@@ -249,7 +249,11 @@ pub fn run_note(runs: &Runs, game: &GameId, cx: &App) -> Option<Div> {
     match (runs.state(game, cx), runs.seen(game)) {
         (State::Failed(error), _) if runs.ended_by_itself(game, cx).is_some() => Some(dotted(why(cx, error), tk.color.danger.ink)),
         (State::Failed(error), _) if error.kind != FailureKind::ExternalLaunch || !runs.user_starts(game, cx) => {
-            Some(line(why(cx, error), tk.color.warning.ink))
+            let words = why(cx, error);
+            let Some((word, url)) = error.guide else { return Some(line(words, tk.color.warning.ink)) };
+            let linked = words.replacen(word, &format!("[{word}]({url})"), 1);
+            let linked = markdown_as("run-note", linked, Text::Meta, cx).on_link_click(|url, _, _, cx| open_web(url, cx));
+            Some(div().child(linked.text_color(tk.color.warning.ink)))
         }
         (_, Presence::Running(process)) => {
             let exe = process.path.file_name().unwrap_or_default().to_string_lossy();
