@@ -73,23 +73,23 @@ impl Maps {
         held
     }
 
-    /// As the open game has it: a closed board may still hold another game's.
-    pub(super) fn holds(&self, map: &Ref, cx: &App) -> bool {
-        let board = self.board.read(cx);
-        board.id() == Some(map) && board.game() == self.game.as_ref()
+    /// A closed board may still hold another game's copy or an earlier revision.
+    pub(super) fn holds(&self, index: usize, cx: &App) -> bool {
+        self.board.read(cx).requested(&self.offers[index], self.game.as_ref(), &self.locale)
     }
 
     /// The offer of `map`, one of the listed game's, where the big board holds it or may: another open map gives way
     /// only when `replace`.
     pub(super) fn reach(&self, map: &Ref, replace: bool, cx: &App) -> Option<usize> {
-        let index = self.offers.iter().position(|offer| offer.id == *map)?;
-        (replace || !self.is_open(cx) || self.holds(map, cx)).then_some(index)
+        // Two games can list the same map under different calibrations.
+        let index = self.offer_index(map)?;
+        (self.live == self.game && (replace || !self.is_open(cx) || self.holds(index, cx))).then_some(index)
     }
 
     /// Whether the big board holds `map` now, loaded or on its way.
     pub(super) fn hold(&mut self, map: &Ref, replace: bool, cx: &mut Context<Self>) -> bool {
         let Some(index) = self.reach(map, replace, cx) else { return false };
-        if !self.holds(map, cx) {
+        if !self.holds(index, cx) {
             if replace {
                 self.owed = None;
             }

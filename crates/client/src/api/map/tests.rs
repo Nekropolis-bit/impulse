@@ -10,7 +10,7 @@ use crate::{
         listing::Search,
         state::{
             Link, PackFile, PackInfo, PackShare, PinEdit, Saved, View,
-            tests::{id, map, pin},
+            tests::{id, map, pin, tied},
         },
     },
     storage::temp_paths,
@@ -45,6 +45,23 @@ fn only_a_plane_mark_can_use_the_players_height() {
 }
 
 #[test]
+fn the_panel_shares_the_picture_point_but_not_another_games_coordinates() {
+    let a = Rc::new(tied("a", 0.5));
+    let b = Rc::new(tied("b", -0.5));
+    let mut saved = Saved::default();
+    saved.add_pin(Point { x: 0.5, y: 0.5 }, Some((&a, [0., 0., 7.])), String::new(), None);
+    let card = |map| {
+        let current = content(map, &saved);
+        let (index, scene) = project(&current);
+        assert_eq!(scene.pins[0].at, (0.5, 0.5));
+        index.card(&current, 0).unwrap()()
+    };
+    let (here, there) = (card(&a), card(&b));
+    assert_eq!((here.position, here.teleport), (Some([Some(0.), Some(0.), Some(7.)]), Some(MapTeleport::Position)));
+    assert_eq!((there.position, there.teleport), (None, Some(MapTeleport::NeedsHeight)));
+}
+
+#[test]
 fn duplicate_occurrences_and_a_copy_have_distinct_handles_but_one_mark() {
     let mut m = map();
     m.pins = vec![pin("a"), pin("a"), pin("b")];
@@ -69,7 +86,7 @@ fn duplicate_occurrences_and_a_copy_have_distinct_handles_but_one_mark() {
     let marked = content(&m, &saved);
     assert_eq!(block_on(index.progress(&marked)).as_deref(), Some("Cw=="));
     assert_eq!(index.place(&marked, 4), Some(&Place::Mine(loose.clone())));
-    saved.move_pin(&copy, Point { x: 0.2, y: 0.6 }, None);
+    saved.move_pin(&copy, Point { x: 0.2, y: 0.6 }, &m);
     let moved = content(&m, &saved);
     assert!(index.card(&moved, 3).is_none());
     assert!(block_on(index.progress(&moved)).is_none());

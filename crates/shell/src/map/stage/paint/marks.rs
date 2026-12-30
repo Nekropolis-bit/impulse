@@ -37,7 +37,7 @@ impl Stage {
                 frame.window.paint_ordered_sprites(sprite(pin));
             }
         } else {
-            frame.window.paint_ordered_sprites(marks.order(open.map(AsRef::as_ref)).filter_map(sprite));
+            frame.window.paint_ordered_sprites(marks.order(map, open.map(AsRef::as_ref)).filter_map(sprite));
         }
     }
 
@@ -71,10 +71,12 @@ mod tests {
     #[test]
     fn a_drag_can_bring_a_culled_mark_back_and_a_selected_head_can_straddle_the_edge() {
         let area = (600., 400.);
-        let mark = UserPin { id: "a".into(), at: (-500., 20.), ..Default::default() };
-        let moving = (mark.id.clone(), Point { x: 100., y: 448. });
+        let mut saved = client::map::state::Saved::default();
+        let id = saved.add_pin(Point { x: -500., y: 20. }, None, String::new(), None);
+        let mark = saved.pin(&id).unwrap();
+        let moving = (id, Point { x: 100., y: 448. });
         assert!(off_stage(mark.at, area));
-        let tip = drawn_at(&blank(), &mark, Some(&moving));
+        let tip = drawn_at(&blank(), mark, Some(&moving));
         assert!(!off_stage((tip.x, tip.y), area));
         assert!(off_stage((tip.x, 460.), area));
     }

@@ -5,7 +5,7 @@ use crate::map::{
     Content,
     state::{
         PinEdit,
-        tests::{map, pin},
+        tests::{map, pin, tied},
     },
 };
 
@@ -43,8 +43,25 @@ fn the_inventory_keeps_disabled_pack_styles_and_order_without_switching_them_on(
         let all: Vec<_> = marks.inventory(&source).map(|(pin, color, _, _)| (pin.name.as_str(), color)).collect();
         assert_eq!(&all[..2], &[("First", 0x123456), ("Second", 0x123456)]);
         assert_eq!(all[2].0, "Mine");
-        assert_eq!(marks.order(None).map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
+        assert_eq!(marks.order(&source, None).map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
     }
+}
+
+#[test]
+fn the_next_unfound_and_teleport_filter_use_the_active_games_positions() {
+    let (a, b) = (tied("a", 0.5), tied("b", -0.5));
+    let mut saved = Saved::default();
+    let near = saved.add_pin(Point { x: 0.5, y: 0.5 }, Some((&a, [0., 0., 7.])), String::new(), None);
+    let far = saved.add_pin(Point { x: 0.75, y: 0.5 }, Some((&b, [1280., 0., 1.])), String::new(), None);
+    let mut saved = Rc::new(saved);
+    let layers = Rc::new(Layers::new(&b, &saved));
+    let search = Search::default();
+    let listing = search.listing(&b, &saved, &layers, false);
+    assert_eq!(listing.next_unfound([1024., 0., 0.], None, None), Some(Place::Mine(near)));
+    Rc::make_mut(&mut saved).view_mut().filters.teleport_only = true;
+    let listing = search.listing(&b, &saved, &layers, true);
+    assert_eq!(listing.counts().places, [Place::Mine(far.clone())]);
+    assert_eq!(listing.marks().order(&b, None).next().unwrap().id, far);
 }
 
 #[test]

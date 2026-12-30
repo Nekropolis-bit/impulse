@@ -165,8 +165,8 @@ impl Stage {
             self.paint_changes(shot, changed, moving.as_ref(), &camera, window, cx);
         }
         let pins = markers.iter().filter(|marker| marker.count == 1).filter_map(|marker| Some((marker.at, map.pins[marker.pin].position?)));
-        let marks = shot.marks.order(shot.mark.as_deref());
-        let marks = marks.filter_map(|mark| Some((drawn_at(map, mark, moving.as_ref()), mark.position?)));
+        let marks = shot.marks.order(map, shot.mark.as_deref());
+        let marks = marks.filter_map(|mark| Some((drawn_at(map, mark, moving.as_ref()), mark.position_on(map)?)));
         self.paint_rises(map, pins.chain(marks), &camera, look, window, cx);
     }
 

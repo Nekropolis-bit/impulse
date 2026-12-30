@@ -5,11 +5,11 @@ use std::rc::Rc;
 use anyhow::Result;
 use client::{
     library::GameId,
-    map::{Content, listing::Haystacks, state::Saved},
+    map::{Content, listing::Haystacks, own::Calibration, state::Saved},
 };
 use futures::{StreamExt, stream::BoxStream};
 use gpui_kit::{AppContext as _, AsyncApp, Context, Entity, WeakEntity};
-use model::{Failure, Frame, Locale, Map, MapOffer, Places, Snapshot};
+use model::{Failure, Locale, Map, MapOffer, Snapshot};
 
 use super::{Board, BoardEvent};
 use crate::{Load, map::pictures::icons::Icons};
@@ -62,10 +62,10 @@ impl Board {
         self.install(shared.map, Some((shared.icons, shared.haystacks)), cx);
     }
 
-    /// The map shown is tied to the game otherwise.
-    pub fn retie(&mut self, places: Places, frame: Option<Frame>, cx: &mut Context<Self>) {
-        let Some(shared) = self.shared() else { return };
-        self.share(Shared { map: Rc::new(Map { places, frame, ..Map::clone(&shared.map) }), ..shared }, cx);
+    pub fn retie(&mut self, change: Calibration, cx: &mut Context<Self>) {
+        let Some(mut shared) = self.shared() else { return };
+        change.apply(Rc::make_mut(&mut shared.map));
+        self.share(shared, cx);
     }
 
     /// Waits for the map `offer` names, as `game` has it, in `locale`; the one shown keeps its state on disk first.

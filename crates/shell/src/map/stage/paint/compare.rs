@@ -59,7 +59,7 @@ impl Stage {
             }
         }
         // The packs' pins as drawn: a copy where it stands now, a hidden one not at all.
-        for mark in shot.marks.order(shot.mark.as_deref()).filter(|mark| pack_of(&mark.id).is_some()) {
+        for mark in shot.marks.order(map, shot.mark.as_deref()).filter(|mark| pack_of(&mark.id).is_some()) {
             let tip = camera.to_view(drawn_at(map, mark, moving), area);
             match changed.copies.get(&mark.id) {
                 Some(&at) => {

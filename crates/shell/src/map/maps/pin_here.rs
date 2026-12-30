@@ -73,9 +73,10 @@ impl Maps {
 
     /// A pin at `position` in the game's world, on the map it was aimed by: a closed board may hold another tab, an open one
     /// gives way. Whether one was put.
-    pub fn pin_at(&mut self, Ground { map, frame, .. }: &Ground, position: [f64; 3], cx: &mut Context<Self>) -> bool {
+    pub fn pin_at(&mut self, Ground { map, frame, tied_to, .. }: &Ground, position: [f64; 3], cx: &mut Context<Self>) -> bool {
         let fix = Fix { position, height: true, bearing: None };
-        let Some(name) = self.hold(map, true, cx).then(|| self.put(map, frame, fix, None, cx)).flatten() else {
+        let held = self.hold(map, true, cx) && self.board.read(cx).map.ready().is_some_and(|held| &held.tied_to == tied_to);
+        let Some(name) = held.then(|| self.put(map, frame, fix, None, cx)).flatten() else {
             log::warn!("PIN THERE: the live map is not one the big board can take");
             return false;
         };
@@ -107,7 +108,7 @@ impl Maps {
         if self.placing(cx).is_none() && !self.is_open(cx) {
             let live = self.live_map.read(cx);
             let id = live.ready(cx).then(|| live.board.read(cx).id().cloned()).flatten()?;
-            let index = self.offers.iter().position(|offer| offer.id == id)?;
+            let index = self.reach(&id, false, cx)?;
             self.choose(index, cx);
         }
         self.placing(cx)
@@ -119,8 +120,10 @@ impl Maps {
         let (game, run) = self.runs.read(cx).live_run()?;
         let board = self.board.read(cx);
         let Load::Ready(map) = &board.map else { return None };
-        let listed = |id: &&Ref| self.holds(id, cx) && self.offers.iter().any(|offer| offer.id == **id);
-        let id = board.id().filter(|id| self.game.as_ref() == Some(game) && listed(id))?;
+        let id = board.id()?;
+        if self.game.as_ref() != Some(game) || !self.holds(self.offer_index(id)?, cx) {
+            return None;
+        }
         Some((run.tracker(map)?.clone(), id.clone(), map.frame.clone()?))
     }
 }

@@ -4,7 +4,7 @@ use std::{mem, sync::Arc};
 
 use client::map::own::OwnMaps;
 use gpui_kit::{App, Context, Entity};
-use model::{Camera, Places, Point};
+use model::{Camera, Point};
 
 use super::{Board, BoardEvent, MapChange};
 use crate::run::{Fix, MapRun, Tracked, Tracker, Turned};
@@ -101,8 +101,8 @@ impl Board {
 
     /// The game's camera, on a map the user ties to the game by it.
     pub fn ties(&self, cx: &App) -> Option<Camera> {
-        let ties = self.map.ready()?.places == Places::Camera && !self.id.as_ref().is_some_and(OwnMaps::holds);
-        self.run.as_ref().filter(|_| ties)?.eye.read(cx).camera()
+        self.map.ready()?.tied_to.as_ref()?;
+        self.run.as_ref()?.eye.read(cx).camera()
     }
 
     /// The player stands `at` this point: the map is tied by one more place.

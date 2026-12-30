@@ -50,7 +50,7 @@ impl<'a> PinRef<'a> {
     fn geometry(self, map: &Map) -> (Point, Option<[f64; 3]>) {
         match self {
             Self::Map(pin) => (pin.at, pin.position),
-            Self::Mine(pin) => (pin.drawn_on(map), pin.position),
+            Self::Mine(pin) => (pin.drawn_on(map), pin.position_on(map)),
         }
     }
 }

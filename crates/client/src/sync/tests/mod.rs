@@ -1,3 +1,5 @@
+mod own_maps;
+
 use std::{
     fs,
     io::Write,
@@ -16,7 +18,6 @@ use sha2::{Digest, Sha256};
 use super::*;
 use crate::{
     Registry,
-    library::GameId,
     map::{
         own::OwnMaps,
         state::{PinEdit, Saved, merge_files, tests::id},
@@ -38,7 +39,7 @@ type Objects = Vec<(Object, Vec<u8>)>;
 struct Fake {
     objects: Arc<Mutex<Objects>>,
     offline: Arc<Mutex<bool>>,
-    /// No room for a file.
+    /// No room for media or own map definitions.
     full: Arc<Mutex<bool>>,
     puts: Arc<AtomicUsize>,
     opens: Arc<AtomicUsize>,
@@ -61,6 +62,9 @@ impl Cloud for Fake {
     }
 
     fn put(&self, name: &str, bytes: Vec<u8>, replace: Option<&str>) -> BoxFuture<'static, Result<Object, Failure>> {
+        if OWN_MAPS.kind.is_name(name) && *self.full.lock() {
+            return async { Err(Failure::new(FailureKind::Full)) }.boxed();
+        }
         self.puts.fetch_add(1, Ordering::Relaxed);
         let (name, replace) = (name.to_owned(), replace.map(str::to_owned));
         let made = self.made.fetch_add(1, Ordering::Relaxed) + 1;
@@ -134,17 +138,23 @@ impl Pc {
     /// A round over the maps this PC has, merged into its files; the cursor saved after, as the app does.
     fn round(&mut self, cloud: &Fake) -> Result<Report, Failure> {
         let paths = self.paths.clone();
-        let local: Vec<Ref> = crate::map::state::known(&paths).unwrap().into_iter().map(|known| known.id).collect();
-        let (mut steps, media) = (Vec::new(), self.media.then(|| paths.map_media()));
+        let mut steps = Vec::new();
         let keys = self.keys.as_mut().map(|store| async |documents: Vec<Vec<u8>>| store.merge(&documents).map(|_| store.document()));
         let report = block_on(cycle(
             cloud,
             &mut self.cursor,
-            Local { maps: &local, media },
+            Local { paths: paths.clone(), media: self.media },
             async |documents| self.own.merge(&documents).map(|_| self.own.document()),
             keys,
             |step| steps.push(step),
-            async |id, documents| merge_files(&paths, &id, &documents),
+            async |id, documents| {
+                if self.own.deleted(&id) {
+                    let claim = state::claim(&id).ok_or_else(|| anyhow::anyhow!("busy"))?;
+                    claim.merge_deleted(&paths, &documents)
+                } else {
+                    merge_files(&paths, &id, &documents, false)
+                }
+            },
         ));
         self.cursor.flush();
         let mut report = report?;
@@ -161,20 +171,6 @@ impl Pc {
     fn bytes(&self, map: &Ref) -> Vec<u8> {
         self.state(map).replica(map).bytes()
     }
-}
-
-#[test]
-fn a_map_the_user_made_reaches_their_other_pc_and_is_written_once() {
-    let (cloud, game) = (Fake::default(), GameId::parse("wand:1").unwrap());
-    let (mut a, mut b) = (Pc::new(), Pc::new());
-    a.own.create(&game, "Cave");
-    for pc in [&mut a, &mut b] {
-        assert_eq!(pc.round(&cloud).unwrap(), Report::default());
-    }
-    assert_eq!(b.own.of(&game), a.own.of(&game));
-    let puts = cloud.puts.load(Ordering::Relaxed);
-    assert!(a.round(&cloud).is_ok() && b.round(&cloud).is_ok());
-    assert_eq!((puts, cloud.puts.load(Ordering::Relaxed)), (2, 2));
 }
 
 #[test]

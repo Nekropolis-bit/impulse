@@ -327,7 +327,7 @@ impl Stage {
         let (board, size, moving) = (self.board.read(cx), self.size(), self.moving(camera));
         let Load::Ready(map) = &board.map else { return None };
         let open = board.selected_mark().map(|id| &**id);
-        board.marks(map).order(open).rev().find_map(|mark| {
+        board.marks(map).order(map, open).rev().find_map(|mark| {
             let tip = camera.to_view(drawn_at(map, mark, moving.as_ref()), size);
             let look = Look::of(mark.id.as_ref(), open, self.shown.hovered_mark.as_deref());
             pins::on_head(tip, look.scale(), pixel).then(|| (mark.id.clone(), tip))

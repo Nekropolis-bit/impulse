@@ -154,7 +154,7 @@ impl Batch {
             self.pins.reconcile(&mut self.buffer, current, |found, instance| styles[instance.slot as usize].0.found == found);
         }
         if let Some(marks) = marks {
-            let current = marks.order(None).map(|pin| (Place::Mine(pin.id.clone()), pin));
+            let current = marks.order(map, None).map(|pin| (Place::Mine(pin.id.clone()), pin));
             self.marks.reconcile(&mut self.buffer, current, |pin, instance| {
                 let (fill, face, found) = marks.appearance(pin);
                 let (style, icon) = &styles[instance.slot as usize];
