@@ -116,7 +116,7 @@ async fn made(paths: Paths, cx: &mut AsyncApp) -> Result<Made> {
         let library = cx.new(|cx| Library::new(registry.clone(), &paths, settings.clone(), &sources, engines, window, cx));
         let account = cx.new(|cx| Account::new(registry.clone(), &library, &setup, &sources, cx));
         let trainers = cx.new(|cx| Trainers::new(registry.clone(), &paths, library.clone(), &account, &sources, cx));
-        let runs = cx.new(|cx| Runs::new(library.clone(), trainers.clone(), used, None, |_| Ok(false), None, cx));
+        let runs = cx.new(|cx| Runs::new(library.clone(), trainers.clone(), used, None, |_, _| Ok(false), None, cx));
         let maps = cx.new(|cx| Maps::new(registry.clone(), &paths, library.clone(), runs.clone(), trainers.clone(), &sources, cx));
         let input = cx.new(|cx| Input::new(&runs, cx));
         let hotkeys = cx.new(|cx| Hotkeys::new(&paths, &library, trainers.clone(), runs.clone(), input.clone(), window, cx));

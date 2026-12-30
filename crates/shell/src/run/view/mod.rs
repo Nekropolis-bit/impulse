@@ -23,7 +23,10 @@ use tweak_ui::{
     widgets::{Callout, Press, Size, Variant, callout, capped, icon, panel, pressable, pressable_on_media, styled, text},
 };
 
-use super::{Blocked, RunId, Runs, Solo, State, start::process_menu};
+use super::{
+    Blocked, RunId, Runs, Solo, State,
+    start::{Presence, process_menu},
+};
 use crate::{
     trainer::Trainers,
     ui::{
@@ -81,7 +84,7 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
         Some(Solo::Opening(stage)) => Some(label(stage, &game.id, run, cx)),
         _ => None,
     };
-    let offer_start = user_starts && !joining && launchable && run.starts(game) && !matches!(run.seen(&game.id), Some(Some(_)));
+    let offer_start = user_starts && !joining && launchable && run.starts(game) && !matches!(run.seen(&game.id), Presence::Running(_));
     h_flex()
         .gap(tk.u(2.))
         .children(busy(run, &game.id, cx).or(opening).map(|stage| text(Text::Label, stage, cx).text_color(tk.color.accent.ink)))
@@ -248,7 +251,7 @@ pub fn run_note(runs: &Runs, game: &GameId, cx: &App) -> Option<Div> {
         (State::Failed(error), _) if error.kind != FailureKind::ExternalLaunch || !runs.user_starts(game, cx) => {
             Some(line(why(cx, error), tk.color.warning.ink))
         }
-        (_, Some(Some(process))) => {
+        (_, Presence::Running(process)) => {
             let exe = process.path.file_name().unwrap_or_default().to_string_lossy();
             Some(dotted(tf(cx, key::RUN_RUNNING, &[("exe", Arg::Str(&exe))]), tk.color.success.ink))
         }

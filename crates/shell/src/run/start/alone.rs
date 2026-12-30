@@ -7,7 +7,7 @@ use client::{
 use gpui_kit::{App, Context, Task};
 use model::{Failure, FailureKind, Launch};
 
-use crate::run::{Failed, GameEvent, RunEvent, Runs};
+use crate::run::{Failed, GameEvent, Intent, RunEvent, Runs};
 
 pub(in crate::run) struct Opening {
     pub game: GameId,
@@ -61,8 +61,7 @@ impl Runs {
         if self.library.read(cx).open_id() != Some(game) {
             self.library.update(cx, |library, cx| library.open(game.clone(), cx));
         }
-        // It opens Impulse again beside the game, to be found running.
-        if self.hand_over(game, &site, false, cx) {
+        if self.hand_over(game, &site, Intent::Alone, cx) {
             return;
         }
         let site = Site { under_way: self.hosted.contains(game), ..site };

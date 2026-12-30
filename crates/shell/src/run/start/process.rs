@@ -14,7 +14,7 @@ use tweak_ui::{
 };
 
 use crate::{
-    run::{RunEvent, Runs, Solo, State},
+    run::{Failed, Intent, RunEvent, Runs, Solo, State},
     ui::{key, text::t},
 };
 
@@ -45,16 +45,19 @@ impl Runs {
 
     /// `game`'s run waits for its program, or found none: the user may name it.
     fn can_choose(&self, game: &GameId, cx: &App) -> bool {
-        self.playing.is_none()
-            && match self.state(game, cx) {
-                _ if self.opening.is_some() => self.solo(game) == Some(Solo::Opening(Stage::WaitingForGame)),
-                State::Starting(stage) => stage == Stage::WaitingForGame,
-                State::Failed(error) => {
-                    !self.is_active()
-                        && matches!(error.kind, FailureKind::NotStarted | FailureKind::NotRunning | FailureKind::ExternalLaunch)
-                }
-                _ => false,
+        if self.playing.is_some() {
+            return false;
+        }
+        if self.opening.is_some() {
+            return self.solo(game) == Some(Solo::Opening(Stage::WaitingForGame));
+        }
+        match self.state(game, cx) {
+            State::Starting(stage) => stage == Stage::WaitingForGame,
+            State::Failed(error) => {
+                !self.is_active() && matches!(error.kind, FailureKind::NotStarted | FailureKind::NotRunning | FailureKind::ExternalLaunch)
             }
+            _ => false,
+        }
     }
 
     /// Keeps `process` as `game`'s (`None`: the trainer's own again) and looks for it: the wait under way starts over.
@@ -65,7 +68,10 @@ impl Runs {
         }
         let attempt = self.selected_id(game, cx);
         let waiting = attempt.is_some() || self.opening.is_some();
-        let alone = self.opening.is_some() || self.failure(game, cx).is_some_and(|failed| failed.trainer.is_none());
+        let intent = match self.opening {
+            Some(_) => Intent::Alone,
+            None => self.failure(game, cx).map_or(Intent::Trainer, Failed::intent),
+        };
         if waiting {
             if self.library.read(cx).game(game).is_some_and(|game| game.process.as_deref() == process) {
                 return;
@@ -77,11 +83,13 @@ impl Runs {
             self.changed(RunEvent::Ended, cx);
         }
         self.library.update(cx, |library, cx| library.set_process(game, process, cx));
-        match waiting || process.is_some() {
-            true if alone => self.play_alone(game, cx),
+        if !waiting && process.is_none() {
+            return;
+        }
+        match intent {
+            Intent::Alone => self.play_alone(game, cx),
             // The dropped run's sheet is free only later: the launch waits for it.
-            true => self.launch(game.clone(), cx),
-            false => {}
+            Intent::Trainer => self.launch(game.clone(), cx),
         }
     }
 }

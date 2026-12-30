@@ -20,7 +20,7 @@ use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use model::{EngineId, Failure, Map, Places, Process, Ref, Rival, Session};
 pub use readout::{ReadLease, ReadingsChanged, Readout};
 use session::{Playing, TrainerSession};
-pub use start::{Blocked, Elevation, HandOver, Hosted, Pending, Solo, process_items};
+pub use start::{Blocked, Elevation, HandOver, Hosted, Intent, Pending, Solo, process_items};
 use start::{Opening, Programs, Resume, Seen};
 pub use tracker::{Fix, Lease, Tracked, Tracker, Turned};
 use view::Clock;
@@ -186,6 +186,12 @@ struct Failed {
     may_remain: bool,
 }
 
+impl Failed {
+    fn intent(&self) -> Intent {
+        if self.trainer.is_some() { Intent::Trainer } else { Intent::Alone }
+    }
+}
+
 pub struct Runs {
     library: Entity<Library>,
     trainers: Entity<Trainers>,
@@ -199,7 +205,7 @@ pub struct Runs {
     starts: u64,
     warned: bool,
     resume: Option<Resume>,
-    restart: fn(&GameId) -> anyhow::Result<bool>,
+    restart: fn(&GameId, Intent) -> anyhow::Result<bool>,
     handing_over: bool,
     hosted: Vec<GameId>,
     /// Starts games in this one's place (`Elevation::hand_over`).
@@ -216,8 +222,8 @@ impl Runs {
         library: Entity<Library>,
         trainers: Entity<Trainers>,
         engines: Arc<Engines>,
-        resume: Option<Pending>,
-        restart: fn(&GameId) -> anyhow::Result<bool>,
+        resume: Option<(Pending, Intent)>,
+        restart: fn(&GameId, Intent) -> anyhow::Result<bool>,
         outside: Option<HandOver>,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -263,8 +269,8 @@ impl Runs {
             seen: None,
             programs: Programs::default(),
         };
-        if let Some(game) = resume {
-            runs.resume(game, cx);
+        if let Some((pending, intent)) = resume {
+            runs.resume(pending, intent, cx);
         }
         runs
     }

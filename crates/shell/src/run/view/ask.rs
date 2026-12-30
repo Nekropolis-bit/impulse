@@ -15,7 +15,7 @@ use tweak_ui::{
 };
 
 use crate::{
-    run::{RunEvent, Runs},
+    run::{Intent, RunEvent, Runs},
     settings::Settings,
     ui::{
         dialog::{Kept, message, show, titled},
@@ -58,7 +58,7 @@ enum Question {
         update: bool,
         conflict: bool,
     },
-    Elevate,
+    Elevate(Intent),
     Restart,
     /// The files of an anti-cheat are in the game's folder.
     Risk,
@@ -69,7 +69,7 @@ impl Question {
         match self {
             Self::Launch { conflict: true, .. } => key::RUN_CONFLICT_TITLE,
             Self::Launch { .. } => key::RUN_UNCONFIRMED_TITLE,
-            Self::Elevate => key::RUN_ELEVATE_TITLE,
+            Self::Elevate(_) => key::RUN_ELEVATE_TITLE,
             Self::Restart => key::RUN_RESTART_TITLE,
             Self::Risk => key::RUN_RISK_TITLE,
         }
@@ -91,15 +91,15 @@ impl Ask {
             RunEvent::Starting if ask.is_open(cx) => ask.answer(false, window, cx),
             RunEvent::Failed if !ask.is_open(cx) => {
                 let runs = runs.read(cx);
-                // What each question goes on with is a trainer's launch.
-                let Some(failed) = runs.failures.last().filter(|failed| !runs.is_active() && failed.trainer.is_some()) else { return };
+                let Some(failed) = runs.failures.last().filter(|_| !runs.is_active()) else { return };
                 let question = match failed.error.kind {
-                    FailureKind::Elevation => Question::Elevate,
+                    FailureKind::Elevation => Question::Elevate(failed.intent()),
                     // Impulse ends with the game it was started for: nothing is left to launch it again.
                     FailureKind::Restart if !runs.hosted.contains(&failed.game) => Question::Restart,
                     _ => return,
                 };
-                if let Some(request) = runs.request(&failed.game, cx).filter(|r| r.stamp.trainer == failed.trainer) {
+                let same = |request: &Request| failed.intent() == Intent::Alone || request.stamp.trainer == failed.trainer;
+                if let Some(request) = runs.request(&failed.game, cx).filter(same) {
                     ask.open(question, request, window, cx);
                 }
             }
@@ -149,8 +149,9 @@ impl Ask {
         handle.close(window, cx);
         let Some((question, request)) = self.asking.as_ref().filter(|_| yes) else { return };
         self.runs.update(cx, |runs, cx| match question {
-            // Not `holds`: a fresh copy of the trainer may replace the sheet meanwhile.
+            // Not `holds`: the trainer may load, or a fresh copy replace the sheet, meanwhile.
             Question::Restart => runs.launch(request.game.clone(), cx),
+            Question::Elevate(intent) => runs.restart_elevated(request.game.clone(), *intent, cx),
             Question::Risk => {
                 runs.trainers.update(cx, |trainers, cx| trainers.accept_risk(&request.game, cx));
                 runs.play_alone(&request.game, cx);
@@ -162,7 +163,6 @@ impl Ask {
                 }
                 runs.launch(request.game.clone(), cx);
             }
-            Question::Elevate => runs.restart_elevated(request.game.clone(), cx),
         });
     }
 }
@@ -176,7 +176,7 @@ impl Render for Ask {
                 .on_press(cx.listener(|view, _, window, cx| view.answer(true, window, cx)))
         };
         match self.asking.as_ref().map(|(question, _)| *question) {
-            Some(Question::Elevate) => message(t(cx, key::RUN_ELEVATE_BODY), [cancel, yes("ask-elevate", key::RUN_ELEVATE_RESTART)], cx),
+            Some(Question::Elevate(_)) => message(t(cx, key::RUN_ELEVATE_BODY), [cancel, yes("ask-elevate", key::RUN_ELEVATE_RESTART)], cx),
             Some(Question::Restart) => message(t(cx, key::RUN_RESTART_BODY), [cancel, yes("ask-restart", key::RUN_LAUNCH)], cx),
             Some(Question::Risk) => message(t(cx, key::RUN_RISK_BODY), [cancel, yes("ask-risk", key::RUN_UNCONFIRMED_PLAY)], cx),
             Some(Question::Launch { update, conflict: true }) => {
