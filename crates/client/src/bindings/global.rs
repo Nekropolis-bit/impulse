@@ -41,6 +41,7 @@ pub enum Global {
     PinTrack,
     PinTravel,
     PinEdit,
+    PinShow,
     PinWheel,
     PinLeft,
     PinRight,
@@ -116,6 +117,7 @@ const ROWS: &[Row] = &[
     row(Global::PinTrack, "pin-track", chord(b'K'), Focus),
     row(Global::PinTravel, "pin-travel", chord(b'J'), Focus),
     row(Global::PinEdit, "pin-edit", chord(b'E'), Focus),
+    row(Global::PinShow, "pin-show", chord(b'L'), Focus),
     row(Global::PinWheel, "pin-wheel", lone(MBUTTON), Wheel),
     row(Global::PinLeft, "pin-left", lone(0x25), Editing),
     row(Global::PinRight, "pin-right", lone(0x27), Editing),
@@ -155,7 +157,7 @@ impl Global {
         }
         all
     };
-    pub const FOCUS: [Self; 4] = of(Focus);
+    pub const FOCUS: [Self; 5] = of(Focus);
     pub const EDIT: [Self; 10] = of(Editing);
 
     const fn row(self) -> &'static Row {

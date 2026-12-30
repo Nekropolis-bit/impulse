@@ -33,7 +33,7 @@ use crate::{
         art::drop_images,
         key, redraw_on,
         text::{digits, t, tf},
-        tweaks::{INSET, explained, info, stops, toggle},
+        tweaks::{INSET, stops, titled, toggle},
     },
 };
 
@@ -132,18 +132,18 @@ impl Pins {
         move |value, cx| settings.update(cx, |settings, cx| settings.edit(|prefs| set(&mut prefs.world, value), cx))
     }
 
-    fn switch(&self, title: Key, help: Key, on: bool, set: impl Fn(&mut world::Settings, bool) + 'static, cx: &App) -> Div {
+    fn switch(&self, title: Key, help: Option<Key>, on: bool, set: impl Fn(&mut world::Settings, bool) + 'static, cx: &App) -> Div {
         row(title, help, toggle(title.0, t(cx, title), on, self.change(set), cx), cx)
     }
 
     fn size(&self, now: world::Settings, cx: &App) -> Div {
         let set = self.change(|world, size| world.size = size);
-        slider(key::WORLD_SIZE, key::WORLD_SIZE_HELP, &SIZES, now.size, percent(now.size, cx), set, cx)
+        slider(key::WORLD_SIZE, None, &SIZES, now.size, percent(now.size, cx), set, cx)
     }
 
     fn walls(&self, now: u8, cx: &App) -> Div {
         let set = self.change(|world, share| world.behind_walls = share);
-        slider(key::WORLD_WALLS, key::WORLD_WALLS_HELP, &BEHIND_WALLS, now, percent(now, cx), set, cx)
+        slider(key::WORLD_WALLS, Some(key::WORLD_WALLS_HELP), &BEHIND_WALLS, now, percent(now, cx), set, cx)
     }
 
     fn game(&self, on: bool, inside: bool, cx: &App) -> Div {
@@ -156,18 +156,18 @@ impl Pins {
                 let aim = profile.aim.unwrap_or(0);
                 let raise = move |aim, cx: &mut App| trainers.update(cx, |trainers, cx| trainers.set_aim(&game, aim, cx));
                 let shown = percent(aim, cx);
-                rows = rows.child(slider(key::OVERLAY_WORLD_AIM, key::WORLD_AIM_HELP, &AIMS, aim, shown, raise, cx));
+                rows = rows.child(slider(key::OVERLAY_WORLD_AIM, Some(key::WORLD_AIM_HELP), &AIMS, aim, shown, raise, cx));
             }
             let game = game.clone();
             let behind = profile.behind.unwrap_or(0);
             let shown = if behind == 0 { t(cx, key::OVERLAY_WORLD_BEHIND_AUTO) } else { metres(behind, cx) };
             let hang = move |behind, cx: &mut App| trainers.update(cx, |trainers, cx| trainers.set_behind(&game, behind, cx));
-            rows = rows.child(slider(key::OVERLAY_WORLD_BEHIND, key::WORLD_BEHIND_HELP, &BEHIND, behind, shown, hang, cx));
+            rows = rows.child(slider(key::OVERLAY_WORLD_BEHIND, Some(key::WORLD_BEHIND_HELP), &BEHIND, behind, shown, hang, cx));
         }
         if on && inside {
             for cap in &self.caps {
                 let action = cap.read(cx).global();
-                rows = rows.child(row(caption(action), hint(action), cap.clone(), cx));
+                rows = rows.child(row(caption(action), Some(hint(action)), cap.clone(), cx));
             }
         }
         rows
@@ -181,7 +181,7 @@ impl Render for Pins {
         let Works { inside, bodies } = self.slots.as_ref().map_or_else(Works::default, |slots| (slots.works)(game, cx));
         let on = toggle(key::OVERLAY_WORLD.0, t(cx, key::OVERLAY_WORLD), now.on, self.change(|world, on| world.on = on), cx);
         let on = h_flex().flex_none().gap(tokens(cx).u(2.)).child(self.shows.clone()).child(on);
-        let mut top = group(cx).border_t_0().child(row(key::OVERLAY_WORLD, key::WORLD_PINS_HELP, on, cx));
+        let mut top = group(cx).border_t_0().child(row(key::OVERLAY_WORLD, None, on, cx));
         if now.on {
             let shown = world::Settings { behind_walls: if inside { now.behind_walls } else { 100 }, ..now };
             // The looks first: a higher one moves nothing under the mouse.
@@ -192,10 +192,10 @@ impl Render for Pins {
                 .child(self.styles(now, window, cx))
                 .when(bodies, |top| top.child(self.solids(now, window, cx)))
                 .child(self.size(now, cx))
-                .child(self.switch(key::WORLD_DYNAMIC, key::WORLD_DYNAMIC_HELP, now.dynamic, smaller, cx))
-                .child(self.switch(key::WORLD_GROUPING, key::WORLD_GROUPING_HELP, now.grouping, groups, cx))
+                .child(self.switch(key::WORLD_DYNAMIC, None, now.dynamic, smaller, cx))
+                .child(self.switch(key::WORLD_GROUPING, None, now.grouping, groups, cx))
                 .when(inside, |top| top.child(self.walls(now.behind_walls, cx)))
-                .child(self.switch(key::WORLD_MENUS, key::WORLD_MENUS_HELP, now.hide_in_menus, menus, cx))
+                .child(self.switch(key::WORLD_MENUS, None, now.hide_in_menus, menus, cx))
                 .child(self.preview(shown, window, cx));
         }
         // The return button must stay available with pins off.
@@ -222,7 +222,7 @@ fn percent(value: u8, cx: &App) -> SharedString {
     format!("{}%", digits(cx, &value.to_string())).into()
 }
 
-fn metres(value: impl Into<f64>, cx: &App) -> SharedString {
+pub(super) fn metres(value: impl Into<f64>, cx: &App) -> SharedString {
     tf(cx, key::OVERLAY_NEARBY_METRES, &[("n", Arg::Num(value.into()))])
 }
 
@@ -232,17 +232,18 @@ fn group(cx: &App) -> Div {
     v_flex().gap(tk.u(1.)).px(tk.u(INSET)).py(tk.u(3.)).border_t_1().border_color(tk.color.stroke_1)
 }
 
-fn section(title: Key, help: Key, choices: impl IntoElement, cx: &App) -> Div {
-    group(cx).child(setting_row(info(eyebrow(t(cx, title), cx), help, cx), choices, cx))
+fn section(title: Key, choices: impl IntoElement, cx: &App) -> Div {
+    group(cx).child(setting_row(eyebrow(t(cx, title), cx), choices, cx))
 }
 
-fn row(title: Key, help: Key, control: impl IntoElement, cx: &App) -> Div {
-    setting_row(explained(title, help, cx), control, cx)
+/// `help` only where the title does not say it all.
+fn row(title: Key, help: Option<Key>, control: impl IntoElement, cx: &App) -> Div {
+    setting_row(titled(title, help, cx), control, cx)
 }
 
-fn slider<T: Copy + Into<u32> + 'static>(
+pub(super) fn slider<T: Copy + Into<u32> + 'static>(
     title: Key,
-    help: Key,
+    help: Option<Key>,
     options: &'static [T],
     now: T,
     shown: SharedString,

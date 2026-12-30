@@ -215,11 +215,11 @@ impl Hud {
             cx.notify();
         })
         .detach();
-        // The map's own: its card opens there.
-        cx.subscribe(&self.maps, |hud, _, event: &MapsEvent, cx| {
-            if let MapsEvent::PinWithShot = event {
-                hud.pin_here(true, cx);
-            }
+        cx.subscribe_in(&self.maps, window, |hud, _, event: &MapsEvent, window, cx| match event {
+            // The map's own: its card opens there.
+            MapsEvent::PinWithShot => hud.pin_here(true, cx),
+            MapsEvent::ShowOnMap(spot) => hud.show_on_map(spot.clone(), window, cx),
+            _ => {}
         })
         .detach();
         cx.subscribe_in(&self.layer, window, |hud, _, &Pressed(global), window, cx| hud.pressed(global, window, cx)).detach();
@@ -257,7 +257,12 @@ impl Hud {
             Global::PinHere => self.pin_here(false, cx),
             Global::PinShot => self.pin_here(true, cx),
             Global::MarkNearby => self.maps.update(cx, |maps, cx| maps.mark_nearby(cx)),
-            Global::ShowNearby => self.show_nearby(window, cx),
+            // Taken now, as the toast may go before the map opens.
+            Global::ShowNearby => {
+                if let Some(spot) = self.maps.read(cx).nearby_spot(cx) {
+                    self.show_on_map(spot, window, cx);
+                }
+            }
             Global::TeleportNearby => self.maps.update(cx, |maps, cx| maps.teleport_nearby(cx)),
             Global::TeleportBack => self.maps.update(cx, |maps, cx| maps.teleport_back(cx)),
             Global::TrackNext => self.maps.update(cx, |maps, cx| maps.track_next(cx)),

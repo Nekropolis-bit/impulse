@@ -90,6 +90,7 @@ pub fn caption(global: Global) -> Message {
         Global::PinTrack => key::WORLD_TRACK,
         Global::PinTravel => key::MAP_TELEPORT,
         Global::PinEdit => key::WORLD_EDIT,
+        Global::PinShow => key::MAP_SHOW_ON_MAP,
         Global::PinWheel => key::WORLD_WHEEL,
         Global::PinLeft => key::WORLD_LEFT,
         Global::PinRight => key::WORLD_RIGHT,
@@ -116,6 +117,7 @@ pub fn pin_action(global: Global) -> (Message, Icon) {
         Global::PinTrack => (caption(global), Icon::Navigation),
         Global::PinTravel => (caption(global), Icon::Zap),
         Global::PinEdit => (caption(global), Icon::Move),
+        Global::PinShow => (key::MAP_ON_MAP, Icon::Map),
         _ => unreachable!("not a pin action"),
     }
 }
@@ -136,6 +138,7 @@ pub fn hint(global: Global) -> Message {
         Global::PinTrack => key::WORLD_TRACK_HELP,
         Global::PinTravel => key::WORLD_TRAVEL_HELP,
         Global::PinEdit => key::WORLD_EDIT_HELP,
+        Global::PinShow => key::WORLD_ON_MAP_HELP,
         Global::PinWheel => key::WORLD_WHEEL_HELP,
         Global::PinLeft | Global::PinRight => key::WORLD_SIDE_HELP,
         Global::PinUp | Global::PinDown => key::WORLD_HEIGHT_HELP,

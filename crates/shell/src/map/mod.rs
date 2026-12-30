@@ -260,6 +260,7 @@ impl MapView {
                 say(note, window, cx);
             }
             MapsEvent::PinWithShot
+            | MapsEvent::ShowOnMap(_)
             | MapsEvent::Teleported { .. }
             | MapsEvent::Found(_)
             | MapsEvent::Pinned { .. }

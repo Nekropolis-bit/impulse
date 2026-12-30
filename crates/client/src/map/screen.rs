@@ -2,7 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::state::{Look, last_look};
+use super::{
+    autofind,
+    state::{Look, last_look},
+};
 use crate::storage::{Paths, Stored};
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -16,6 +19,7 @@ pub struct Screen {
     pub nearest: bool,
     /// The user closed the word beside the marker that ties a map.
     pub tie_known: bool,
+    pub autofind: autofind::Settings,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

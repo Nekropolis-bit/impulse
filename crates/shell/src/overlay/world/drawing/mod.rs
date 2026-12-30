@@ -15,6 +15,7 @@ use model::{Body, Projected, Projection};
 use super::{
     Drawing, Hints, WorldContext,
     aim::FARTHEST,
+    crosshair,
     interaction::{Display, Focus, Interaction},
 };
 use crate::{
@@ -87,8 +88,8 @@ impl Drawing {
             scene.clear();
             return Display::Hidden;
         }
-        let crosshair = game.crosshair(size, cx);
-        let aim = crosshair.filter(|_| !interaction.aiming() && layer.in_front() && !layer.is_over() && game.camera.read(cx).found());
+        let aims = !interaction.aiming() && layer.in_front() && !layer.is_over() && game.camera.read(cx).found();
+        let aim = aims.then(|| crosshair(size));
         let layout = Layout { size, scale: painter.pin_scale, settings, aim };
         let (spots, focused) = match projection {
             Some(projection) => layout.arrange(&mut pins, projection, interaction, self.expanded_pin.as_ref()),
@@ -125,7 +126,7 @@ impl Drawing {
         }
         scene.dim(f32::from(settings.behind_walls) / 100.);
         scene.show(marks, body);
-        let ring = crosshair.filter(|_| interaction.aiming()).and_then(|at| {
+        let ring = game.ring(size, cx).filter(|_| interaction.aiming()).and_then(|at| {
             let distance = player.map(|fix| [units.to_camera(fix.position), units.ground]);
             painter.aim(at, distance, units.span(FARTHEST))
         });

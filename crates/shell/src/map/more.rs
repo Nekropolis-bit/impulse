@@ -1,5 +1,6 @@
 //! The map's `⋯` menu.
 
+use client::map::autofind::{Settings, WITHIN};
 use gpui_kit::{
     AnyView, App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render, SharedString, Stateful,
     WeakEntity, Window,
@@ -14,7 +15,7 @@ use gpui_kit::{
 use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, anchor, caption, icon, keycap, menu_control, pressable, rule, text, text_field},
+    widgets::{Press, Size, Variant, anchor, caption, icon, keycap, menu_control, pressable, rule, setting_row, text, text_field},
 };
 
 use super::{
@@ -22,6 +23,8 @@ use super::{
     board::{Board, BoardEvent},
     decimal,
     packs::{PackExport, PackImport},
+    pins::{metres, slider},
+    screen::MapScreen,
     stage::Stage,
     tie::Tie,
 };
@@ -34,6 +37,7 @@ use crate::{
         menu::menu_title,
         redraw_on,
         text::{t, text as said, tf},
+        tweaks::{titled, toggle},
     },
 };
 
@@ -220,6 +224,23 @@ impl More {
             .child(text(Text::Hint, t(cx, key::MAP_TELEPORT_HEIGHT_HINT), cx).text_color(tk.color.text_4))
     }
 
+    fn autofind(&self, cx: &App) -> Div {
+        let tk = tokens(cx);
+        let Settings { on, within } = MapScreen::get(cx).autofind;
+        let set = |on, cx: &mut App| MapScreen::edit(|screen| screen.autofind.on = on, cx);
+        let switch = toggle(key::MAP_AUTOFIND.0, t(cx, key::MAP_AUTOFIND), on, set, cx);
+        let distance = on.then(|| {
+            let set = |within, cx: &mut App| MapScreen::edit(|screen| screen.autofind.within = within, cx);
+            slider(key::MAP_AUTOFIND_WITHIN, None, &WITHIN, within, metres(within, cx), set, cx)
+        });
+        v_flex()
+            .gap(tk.u(1.))
+            .px(tk.u(2.5))
+            .py(tk.u(1.5))
+            .child(setting_row(titled(key::MAP_AUTOFIND, Some(key::MAP_AUTOFIND_HELP), cx), switch, cx))
+            .children(distance)
+    }
+
     /// What goes out of the map and comes into it. `up`: a map shows; off, `unavailable` alone would leave a click's
     /// handler on.
     fn data(&self, up: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -295,6 +316,8 @@ impl Render for More {
         v_flex()
             .when(tracks, |menu| menu.child(self.pins(board, cx)).child(rule(cx)))
             .when(lifts, |menu| menu.child(self.lift_row(cx)))
+            // An own map has pins of the user's alone.
+            .when(tracks && !own, |menu| menu.child(self.autofind(cx)))
             .child(menu_title(key::MAP_KEYS_MAP, cx))
             .children(keys)
             .child(rule(cx))

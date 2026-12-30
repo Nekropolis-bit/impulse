@@ -1,6 +1,6 @@
 //! Compact settings shared by sidebars and dock menus.
 
-use gpui_kit::{App, Div, IntoElement, SharedString, component::h_flex, prelude::*, px};
+use gpui_kit::{AnyElement, App, Div, IntoElement, SharedString, component::h_flex, prelude::*, px};
 use i18n::Key;
 use tweak_ui::{
     Text, tokens,
@@ -12,19 +12,13 @@ use super::{assets::Icon, text::t};
 /// A settings panel's, from its sides.
 pub const INSET: f32 = 3.5;
 
-pub fn info(label: Div, help: Key, cx: &App) -> impl IntoElement + use<> {
+pub fn titled(title: Key, help: Option<Key>, cx: &App) -> AnyElement {
     let tk = tokens(cx);
-    h_flex()
-        .id(help.0)
-        .min_w_0()
-        .gap(tk.u(1.))
-        .child(label.min_w_0())
-        .child(icon(Icon::Info.path(), 13., tk.color.text_3).flex_none())
-        .tip(tip(t(cx, help)).side(Side::Left))
-}
-
-pub fn explained(title: Key, help: Key, cx: &App) -> impl IntoElement + use<> {
-    info(text(Text::Meta, t(cx, title), cx).text_color(tokens(cx).color.text_2), help, cx)
+    let title =
+        h_flex().id(title.0).min_w_0().gap(tk.u(1.)).child(text(Text::Meta, t(cx, title), cx).min_w_0().text_color(tk.color.text_2));
+    let Some(help) = help else { return title.into_any_element() };
+    let glyph = icon(Icon::Info.path(), 13., tk.color.text_3).flex_none();
+    title.child(glyph).tip(tip(t(cx, help)).side(Side::Left)).into_any_element()
 }
 
 pub fn toggle(

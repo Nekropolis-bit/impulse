@@ -772,6 +772,9 @@ map-on-map = На карті
 map-teleport = Телепорт
 map-teleportable-only = Лише з телепортом
 map-teleport-here = Телепорт сюди
+# map-autofind = Auto-mark found
+# map-autofind-help = Counts height too. By a pin with no known height, stay 2 seconds. Your own pins are left to you
+# map-autofind-within = Distance
 map-teleport-height = Висота телепорту
 map-teleport-height-hint = Додається до висоти телепорту до міток і місць карти, в одиницях гри
 map-pin-here = Мітка тут
@@ -1061,7 +1064,6 @@ overlay-no-live-map = Без мінікарти
 overlay-no-live-map-hint = Мінікарта показує, де ви, якщо для гри є карта, а запущений трейнер може визначити вашу позицію.
 overlay-ready = Оверлей готовий
 overlay-ready-open = Натисніть, щоб відкрити
-overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = Мітку збережено
 overlay-mod-changed = Мод змінено
 world-focus = Мітка під прицілом
@@ -1081,44 +1083,48 @@ world-save = Зберегти
 world-confirm = Ще раз для видалення
 world-deleted = Мітку видалено
 world-retry = Мапа не готова. Спробуйте ще раз
-# outdated, English now: Mark the pin you aim at as found, even from far away. Press again to undo.
+# outdated, English now: marks the pin in your sights found, again to undo
 world-found-help = Позначити мітку під прицілом як знайдену навіть здалеку. Натисніть ще раз, щоб скасувати.
+# outdated, English now: follows the pin in your sights, again to stop
 world-track-help = Стежити за міткою під прицілом. Натисніть ще раз, щоб припинити.
+# outdated, English now: takes you to the pin in your sights
 world-travel-help = Перенестися до мітки, якщо це дозволяє трейнер.
+# outdated, English now: moves a pin of your own without opening the map
 world-edit-help = Пересунути власну мітку, не відкриваючи мапу.
+# world-on-map-help = opens the overlay's map on the pin in your sights
+# outdated, English now: by 10 cm
 world-side-help = Посунути на 10 см убік відносно напрямку погляду.
+# outdated, English now: by 10 cm
 world-height-help = Змінити висоту на 10 см навіть на схилі.
+# outdated, English now: by 10 cm along the ground
 world-depth-help = Посунути на 10 см по горизонталі вздовж напрямку погляду.
+# outdated, English now: hold for steps of 1 m
 world-fast-help = Утримуйте під час переміщення, щоб крок був один метр.
+# outdated, English now: keeps the new place
 world-save-help = Зберегти нове місце на мапі й у грі.
+# outdated, English now: leaves the pin where it was
 world-cancel-help = Залишити мітку на місці й повернутися до гри.
+# outdated, English now: press twice
 world-delete-help = Натисніть двічі за три секунди, щоб видалити мітку.
 world-sidebar-key = Ctrl P
 # world-show = Show pins
-# world-show-help = Shows the pins in the game, or hides them.
+# world-show-help = shows the pins in the game, or hides them
 world-style = Вигляд
 world-style-round = Круг
 # world-style-flag = Flag
 world-style-icon = Значок
 world-style-diamond = Ромб
 # world-solid = 3D
-# world-solid-help = A model stands under each pin. With Smaller with distance on, far pins have none.
 # world-solid-medal = Medal
 # world-solid-beacon = Beacon
 # world-solid-chevrons = Chevrons
 # world-size = Size
-# world-size-help = How large pins and their labels are in the game.
 # world-dynamic = Smaller with distance
-# world-dynamic-help = Pins shrink with distance, down to dots. Turn off to keep them all as large as near ones.
 # world-grouping = Group pins
-# world-grouping-help = Pins in one direction become one with a count. The ones you aim at spread apart either way.
 # world-walls = Behind walls
-# world-walls-help = How much of a pin shows behind a wall or a hill. At 100% pins do not fade. The tracked pin and the one you aim at stay bright.
+# world-walls-help = How much of a pin shows. 100% turns fading off
 # world-menus = Hide in menus
-# world-menus-help = Pins go away while the game shows its cursor, or while the mouse does not turn the camera.
 world-density = Скільки показувати
-# outdated, English now: Set the radius, pin limit and labels together. Adjust any of them below for a custom mix.
-world-density-help = Виберіть радіус, кількість міток і підписи одним натисканням. Нижче їх можна налаштувати окремо.
 world-few = Мало
 world-normal = Звичайно
 world-everything = Усе
@@ -1136,27 +1142,22 @@ world-names-sights = Під прицілом
 world-names-near = Поруч
 world-names-all = Усі
 # world-brief = Distance only
-# world-brief-help = Labels leave out names. The pins you aim at or track still tell everything.
 world-keys-bar = Смуга
 world-keys-wheel = Колесо
 world-wheel = Колесо мітки
-# outdated, English now: Hold it over a pin, point the mouse at an action and let go. Let go in the middle or outside the ring to do nothing.
+# outdated, English now: hold over a pin, point at an action, let go
 world-wheel-help = Затисніть над міткою, поведіть мишу до дії й відпустіть. Відпустіть посередині, щоб нічого не робити.
 world-hold = Лише доки тримаю CTRL+SHIFT
-world-hold-help = Або те, з чого починаються ваші клавіші. Вимкніть, щоб смуга з’являлася одразу під прицілом.
 world-moving = Перенесення: { $name }
 world-moved = { $along } м убік, { $up } м угору
-world-pins-help = Показувати мітки з мапи просто в грі. Налаштування показу спільні для всіх ігор.
-# outdated, English now: Which pins show a label. Those you aim at or track always do. Near adds single pins within 20 m.
+# outdated, English now: Near is within 20 m
 world-names-help = Біля цілі й мітки під прицілом завжди видно назву й відстань. «Поруч» додає окремі мітки в межах 20 м.
-world-radius-help = Ховати мітки за межами радіуса. Ціль видно на будь-якій відстані.
-world-most-help = Залишати лише найближчі мітки, не більше цього числа. Ціль не враховується.
+# outdated, English now: They stand at your own height
 world-level-help = Показувати мітки без висоти на вашому рівні. Вони рухаються вгору й униз разом із вами.
-# outdated, English now: What tells you the actions on the pin you aim at. The bar lists their keys at the bottom of the screen. The wheel opens round the pin while you hold its key; with the overlay over the game you get the bar instead. The keys work either way.
-world-keys-help = Що підказує дії з міткою під прицілом. Смуга внизу екрана перелічує клавіші. Колесо відкривається навколо мітки, доки ви тримаєте його клавішу; якщо оверлей поверх гри, замість нього смуга. Самі клавіші працюють завжди.
+# outdated, English now: If your character covers the centre
 world-aim-help = Якщо персонаж затуляє центр екрана, підніміть приціл. Значення вказано у відсотках від висоти екрана.
+# outdated, English now: Auto learns it as you stand still and look around. Set it if your arrow is off
 world-behind-help = У режимі «Авто» постійте на місці й роззирніться. Якщо стрілка на мапі зміщена, задайте відстань до камери.
-world-find-help = Повторіть пошук, якщо мітки пливуть або камеру втрачено. Під час пошуку роззирніться в грі.
 overlay-world = Мітки у світі гри
 overlay-world-radius = Радіус
 overlay-world-most = Міток одночасно

@@ -3,7 +3,7 @@
 
 use client::map::{Place, state::Link};
 use gpui_kit::{Context, Entity};
-use model::{Point, Ref};
+use model::Ref;
 
 use super::{
     super::board::{Board, Spot},
@@ -14,19 +14,17 @@ use super::{
 pub(super) struct Tracked {
     spot: Spot,
     group: Option<Link>,
-    /// Where it was: a map may have several pins of its id, and an index is of one copy.
-    point: Point,
 }
 
 impl Tracked {
     pub(super) fn at(board: &Board, place: &Place) -> Option<Self> {
-        let point = board.locate(place)?.at;
-        let spot = Spot { map: board.id()?.clone(), pin: place.pinned(board.map.ready()?) };
-        Some(Self { spot, group: None, point })
+        let at = board.locate(place)?.at;
+        let spot = Spot { map: board.id()?.clone(), pin: place.pinned(board.map.ready()?), at };
+        Some(Self { spot, group: None })
     }
 
     fn index(&self, board: &Board) -> Option<usize> {
-        self.spot.pin.index_near(board.map.ready()?, self.point)
+        self.spot.pin.index_near(board.map.ready()?, self.spot.at)
     }
 }
 

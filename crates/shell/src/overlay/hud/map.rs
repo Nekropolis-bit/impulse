@@ -24,7 +24,7 @@ use crate::{
         assets::Icon,
         key, redraw_on,
         text::{t, tf},
-        tweaks::{INSET, explained},
+        tweaks::{INSET, titled},
     },
 };
 
@@ -119,7 +119,7 @@ impl Render for Camera {
         let tk = tokens(cx);
         let lamp = role(state).map_or(tk.color.text_4, |role| tk.color.tone(role).base);
         let told = camera.filter(|_| finds).and_then(|camera| camera.learned_player_distance(cx));
-        let status = v_flex().min_w_0().child(explained(state, key::WORLD_FIND_HELP, cx)).children(told.map(|n| {
+        let status = v_flex().min_w_0().child(titled(state, None, cx)).children(told.map(|n| {
             let distance = tf(cx, key::OVERLAY_WORLD_BEHIND_TOLD, &[("n", Arg::Num(n.round().into()))]);
             text(Text::Meta, distance, cx).text_color(tk.color.text_3)
         }));

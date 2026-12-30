@@ -29,11 +29,11 @@ impl Pins {
         let at = offered.iter().position(|&(help, _)| help == now.help).unwrap_or(1);
         let set = self.change(|world, at: usize| world.help = HELP[at].0);
         let help = segmented("world-help", title, labels, at, move |at, _, cx| set(at, cx)).size(Size::Sm);
-        let rows = section(key::WORLD_SHORTCUTS, key::WORLD_KEYS_HELP, help, cx);
+        let rows = section(key::WORLD_SHORTCUTS, help, cx);
         let way = match offered[at].0 {
             Help::Off => return rows,
-            Help::Bar => self.switch(key::WORLD_HOLD, key::WORLD_HOLD_HELP, now.hold, |world, on| world.hold = on, cx),
-            Help::Wheel => row(caption(Global::PinWheel), hint(Global::PinWheel), self.wheel.clone(), cx),
+            Help::Bar => self.switch(key::WORLD_HOLD, None, now.hold, |world, on| world.hold = on, cx),
+            Help::Wheel => row(caption(Global::PinWheel), Some(hint(Global::PinWheel)), self.wheel.clone(), cx),
         };
         rows.child(way).child(self.actions(now, cx))
     }
@@ -50,10 +50,10 @@ impl Pins {
                     *visible = on;
                 }
             });
-            let help = format!("{} ({})", t(cx, hint(action)), key_text(bound));
+            let whole = bound.map_or_else(|| t(cx, key::HOTKEYS_NONE), |key| key_text(Some(key)));
             toggle_chip(action.name(), t(cx, label), glyph.path(), shortcut(action, bound), on, cx)
                 .on_press(move |_, _, cx| set(!on, cx))
-                .tip(tip(help).side(Side::Left))
+                .tip(tip(whole).side(Side::Left))
         }))
     }
 }

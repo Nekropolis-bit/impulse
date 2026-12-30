@@ -111,7 +111,6 @@ icons! {
         Eye = "eye",
         Trash = "trash",
         Navigation = "navigation",
-        Flag = "flag",
         Bell = "bell",
         Cloud = "cloud",
         CloudOk = "cloud-ok",

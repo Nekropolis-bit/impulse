@@ -40,7 +40,7 @@ impl Maps {
     fn teleport_target(&self, cx: &App) -> Option<(Place, SharedString)> {
         let live = self.live_map.read(cx);
         let (board, toast) = (live.board.read(cx), live.nearby().read(cx).toast()?);
-        let Spot { map, pin } = &toast.spot;
+        let Spot { map, pin, .. } = &toast.spot;
         if board.id() != Some(map) {
             return None;
         }
@@ -49,11 +49,11 @@ impl Maps {
     }
 
     pub fn mark_nearby(&mut self, cx: &mut Context<Self>) {
-        let Some(Spot { map, pin }) = self.nearby_spot(cx) else { return };
+        let Some(Spot { map, pin, .. }) = self.nearby_spot(cx) else { return };
         if !self.hold(&map, false, cx) {
             return log::warn!("MARK FOUND: the map is not the open game's");
         }
-        self.board.update(cx, |board, cx| board.then(&map, Then::Mark(pin, true), cx));
+        self.board.update(cx, |board, cx| board.then(&map, Then::Mark(vec![pin], true), cx));
         let nearby = self.live_map.read(cx).nearby().clone();
         nearby.update(cx, |nearby, cx| nearby.dismiss(cx));
     }
@@ -65,10 +65,10 @@ impl Maps {
 
     /// The spot's card on the open big board, its map chosen first when the board holds another; false while its map is
     /// not one of the listed game's (the live game's may be on its way).
-    pub fn reveal(&mut self, Spot { map, pin }: &Spot, cx: &mut Context<Self>) -> bool {
-        let held = self.hold(map, true, cx);
+    pub fn reveal(&mut self, spot: &Spot, cx: &mut Context<Self>) -> bool {
+        let held = self.hold(&spot.map, true, cx);
         if held {
-            self.board.update(cx, |board, cx| board.then(map, Then::Open(pin.clone()), cx));
+            self.board.update(cx, |board, cx| board.then(&spot.map, Then::Open(spot.clone()), cx));
         }
         held
     }

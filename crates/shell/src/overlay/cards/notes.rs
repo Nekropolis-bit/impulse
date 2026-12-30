@@ -5,7 +5,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use client::{bindings::Global, map::state::Tally, trainer::Span};
+use client::{bindings::Global, trainer::Span};
 use gpui_kit::{App, AppContext, Context, Entity, RenderImage, SharedString};
 use i18n::{Arg, Key};
 use model::Cheat;
@@ -32,7 +32,7 @@ use crate::{
 };
 
 // A pill is read at a glance, and a key pressed again starts its time anew.
-const MOD_SHOWS: Duration = Duration::from_secs(2);
+const PILL_SHOWS: Duration = Duration::from_secs(2);
 // Until the camera is found, or asked for again.
 const TURN_SHOWS: Duration = Duration::from_secs(20);
 
@@ -236,11 +236,16 @@ impl Notes {
                 let back = back.then(|| self.layer.read(cx).key(Global::TeleportBack)).flatten();
                 (Kind::Teleported, teleported(went, back.map(|key| key_text(Some(key))), cx))
             }
-            MapsEvent::Found(found) => (Kind::Found, self::found(found.name.clone(), found.group.clone(), found.tally, cx)),
+            MapsEvent::Found(name) => return self.show(Kind::Found, Kind::Found.id(), found(name.clone(), cx), PILL_SHOWS, cx),
             MapsEvent::Pinned { map, shot } => (Kind::Pinned, pinned(map.clone(), shot.clone(), cx)),
             MapsEvent::Unplaced => return self.world_unfound(cx),
             MapsEvent::TieStep => return self.tie_step(cx),
-            MapsEvent::Retile | MapsEvent::PinWithShot | MapsEvent::Imported(_) | MapsEvent::Edited | MapsEvent::Tied => return,
+            MapsEvent::Retile
+            | MapsEvent::PinWithShot
+            | MapsEvent::ShowOnMap(_)
+            | MapsEvent::Imported(_)
+            | MapsEvent::Edited
+            | MapsEvent::Tied => return,
         };
         self.push(kind, toast, cx);
     }
@@ -263,7 +268,7 @@ impl Notes {
                 let refused = |cheat: &Cheat, cx: &App| edge_value(&cheat.name, t(cx, key::OVERLAY_MOD_REFUSED)).role(Role::Danger);
                 self.tell(runs, (*run, *index), refused, cx);
             }
-            RunEvent::Collection { name, on } => self.show(Kind::Mods, "collection", collection(name.clone(), *on, cx), MOD_SHOWS, cx),
+            RunEvent::Collection { name, on } => self.show(Kind::Mods, "collection", collection(name.clone(), *on, cx), PILL_SHOWS, cx),
             _ => {}
         }
     }
@@ -278,7 +283,7 @@ impl Notes {
         let sheet = runs.read(cx).live_sheets(cx).find(|(id, _)| *id == run);
         let Some(cheat) = sheet.and_then(|(_, sheet)| sheet.cheats().get(index)) else { return };
         let toast = said(cheat, cx);
-        self.show(Kind::Mods, format!("{run:?}-{index}"), toast, MOD_SHOWS, cx);
+        self.show(Kind::Mods, format!("{run:?}-{index}"), toast, PILL_SHOWS, cx);
     }
 
     fn push(&mut self, kind: Kind, toast: EdgeToast, cx: &mut Context<Self>) {
@@ -340,16 +345,8 @@ pub(in crate::overlay) fn teleported(went: &Went, back: Option<SharedString>, cx
     }
 }
 
-pub(in crate::overlay) fn found(name: SharedString, group: Option<SharedString>, tally: Option<Tally>, cx: &App) -> EdgeToast {
-    let detail = match group {
-        Some(group) => tf(cx, key::OVERLAY_FOUND_DETAIL, &[("group", Arg::Str(&group)), ("name", Arg::Str(&name))]),
-        None => name,
-    };
-    let toast = edge_toast(t(cx, Kind::Found.title())).detail(detail).icon(Icon::Flag.path());
-    match tally {
-        Some(Tally { found, total }) => toast.trail(Trail::Count(format!("{found} / {total}").into())),
-        None => toast,
-    }
+pub(in crate::overlay) fn found(name: SharedString, cx: &App) -> EdgeToast {
+    edge_value(name, t(cx, Kind::Found.title())).sweep()
 }
 
 pub(in crate::overlay) fn pinned(map: SharedString, shot: Option<Arc<RenderImage>>, cx: &App) -> EdgeToast {

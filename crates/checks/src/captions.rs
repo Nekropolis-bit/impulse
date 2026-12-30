@@ -60,7 +60,7 @@ const NAMES: &[&str] = &[
     // The bug form's address: its `version` field arrives filled in.
     "{REPO}/issues/new?template=bug_report.yml&version={VERSION}",
     // The Android app's releases, found by their tag.
-    "{REPO}/releases?q=android-v&expanded=true",
+    "{REPO}/releases?q=%22Impulse+for+Android%22&expanded=true",
     "Exo 2",
     "Microsoft YaHei UI",
     "JetBrains Mono",

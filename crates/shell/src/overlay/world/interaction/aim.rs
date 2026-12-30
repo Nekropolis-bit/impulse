@@ -16,7 +16,8 @@ pub(in crate::overlay::world) const FARTHEST: f32 = 2000.;
 
 pub(in crate::overlay::world) fn request(pins: &mut WorldPins, place: bool, cx: &mut Context<WorldPins>) {
     let game = &pins.game;
-    let pick = game.in_game.read(cx).scene().zip(pins.aimed(cx)).map(|(scene, at)| scene.pick(at));
+    let scene = game.in_game.read(cx).scene();
+    let pick = scene.and_then(|scene| Some(scene.pick(game.ring(scene.frame()?, cx)?)));
     let Some(pick) = pick else {
         pins.interaction.end_aim();
         return;

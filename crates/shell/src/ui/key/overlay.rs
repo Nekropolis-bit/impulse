@@ -26,7 +26,6 @@ pub const OVERLAY_NO_LIVE_MAP: Key = Key("overlay-no-live-map");
 pub const OVERLAY_NO_LIVE_MAP_HINT: Key = Key("overlay-no-live-map-hint");
 pub const OVERLAY_READY: Key = Key("overlay-ready");
 pub const OVERLAY_READY_OPEN: Key = Key("overlay-ready-open");
-pub const OVERLAY_FOUND_DETAIL: Key = Key("overlay-found-detail");
 pub const OVERLAY_PIN_SAVED: Key = Key("overlay-pin-saved");
 pub const OVERLAY_WORLD: Key = Key("overlay-world");
 pub const OVERLAY_WORLD_RADIUS: Key = Key("overlay-world-radius");

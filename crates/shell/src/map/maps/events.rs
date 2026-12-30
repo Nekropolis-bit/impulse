@@ -7,7 +7,7 @@ use gpui_kit::{Context, Entity, EventEmitter, RenderImage, SharedString};
 use model::Failure;
 
 use super::{
-    super::board::{Board, BoardEvent, Found, MapChange},
+    super::board::{Board, BoardEvent, MapChange, Spot},
     Maps,
     route::Tracked,
 };
@@ -17,14 +17,16 @@ pub enum MapsEvent {
     Retile,
     /// PIN HERE WITH A SHOT in the map: whoever takes the shot answers with `pin_here`.
     PinWithShot,
+    /// SHOW ON MAP of a pin in the game: whoever holds the map over the game opens it there.
+    ShowOnMap(Spot),
     /// IMPORT FROM's answer, for the map still shown.
     Imported(Result<Imported, Failure>),
     /// TELEPORT moved the player; `back`: TELEPORT BACK can return now.
     Teleported { went: Went, back: bool },
     /// The user's state of a map changed here (a mark, a pin, a delete): something new for the user's other PCs.
     Edited,
-    /// MARK FOUND marked the Nearby pin.
-    Found(Found),
+    /// MARK FOUND or autofind marked a pin.
+    Found(SharedString),
     /// PIN HERE placed a pin on the map named, with a small copy of its shot.
     Pinned { map: SharedString, shot: Option<Arc<RenderImage>> },
     /// The user tied the map by one more place, and it shows the player.
@@ -57,18 +59,23 @@ impl Maps {
                 }
             }
             // A pin another PC found or deleted may be the tracked one.
-            BoardEvent::Installed { .. } | BoardEvent::Filtered => self.reconcile(cx),
+            BoardEvent::Installed { .. } => self.reconcile(cx),
+            BoardEvent::Filtered => {
+                self.autofind_skips(cx);
+                self.reconcile(cx);
+            }
+            BoardEvent::Moved { fix: true } => self.autofind(cx),
             BoardEvent::Begun { map, camera } => self.begin_own(map, camera, cx),
             _ => {}
         }
     }
 
-    /// Only MARK FOUND marks through `Then::Mark`. TELEPORT BACK undoes either board's teleport.
+    /// Only MARK FOUND and autofind mark through `Then::Mark`. TELEPORT BACK undoes either board's teleport.
     pub(super) fn board_event(&mut self, board: Entity<Board>, event: &BoardEvent, cx: &mut Context<Self>) {
         match event {
             BoardEvent::Moved { .. } | BoardEvent::Turned if board.read(cx).presenting => cx.emit(MapChange::Player),
             BoardEvent::Edited => cx.emit(MapsEvent::Edited),
-            BoardEvent::Found(found) => cx.emit(MapsEvent::Found(found.clone())),
+            BoardEvent::Found(name) => cx.emit(MapsEvent::Found(name.clone())),
             BoardEvent::Teleported { to, from } => self.landed(*from, *to, cx),
             BoardEvent::Track(Some(place)) => {
                 if let Some(tracked) = Tracked::at(board.read(cx), place) {

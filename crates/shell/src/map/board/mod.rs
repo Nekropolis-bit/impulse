@@ -27,7 +27,7 @@ use client::{
     },
     storage::Paths,
 };
-use gpui_kit::{App, Context, Entity, EntityId, EventEmitter, Subscription};
+use gpui_kit::{App, Context, Entity, EntityId, EventEmitter, SharedString, Subscription};
 use model::{Camera, Failure, Icon, Locale, Map, Point, Ref};
 
 use super::{markers::GroupIcon, pictures::icons::Icons, screen::MapScreen};
@@ -39,7 +39,7 @@ pub use groups::{GroupEdit, Home};
 pub use load::show;
 pub use media::{Attach, Target};
 pub use packs::{Changed, Compare};
-pub use spot::{Found, Spot, Then};
+pub use spot::{Spot, Then};
 pub use teleport::Abilities;
 
 // How often the open map wants the player's position, and the minimap, which follows the player.
@@ -73,7 +73,7 @@ pub enum BoardEvent {
     /// The trainer moved the player to `to`, from where the run's last fix with its height had them.
     Teleported { to: [f64; 3], from: Option<[f64; 3]> },
     /// `Then::Mark` marked a pin found.
-    Found(Found),
+    Found(SharedString),
     /// A pin of the user's was deleted, to say so: what shows came with `Filtered`.
     MarkDeleted,
     /// TRACK THIS PIN (`None`: STOP): `Maps` owns what is tracked.

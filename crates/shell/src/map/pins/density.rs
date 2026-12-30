@@ -30,12 +30,18 @@ impl Pins {
         let labels = [key::WORLD_NAMES_SIGHTS, key::WORLD_NAMES_NEAR, key::WORLD_NAMES_ALL].map(|label| t(cx, label));
         let set = self.change(|world, at: usize| world.names = NAMES[at]);
         let names = segmented("world-names", t(cx, key::WORLD_NAMES), labels, named, move |at, _, cx| set(at, cx));
-        section(key::WORLD_DENSITY, key::WORLD_DENSITY_HELP, presets.size(Size::Sm), cx)
-            .child(slider(key::OVERLAY_WORLD_RADIUS, key::WORLD_RADIUS_HELP, &RADII, now.radius, metres(now.radius, cx), radius, cx))
-            .child(slider(key::OVERLAY_WORLD_MOST, key::WORLD_MOST_HELP, &MAX_PINS, now.max_pins, shown, limit, cx))
-            .child(row(key::WORLD_NAMES, key::WORLD_NAMES_HELP, names.size(Size::Sm), cx))
-            .child(self.switch(key::WORLD_BRIEF, key::WORLD_BRIEF_HELP, now.brief, |world, on| world.brief = on, cx))
-            .child(self.switch(key::OVERLAY_WORLD_HEIGHTLESS, key::WORLD_LEVEL_HELP, now.heightless, |world, on| world.heightless = on, cx))
+        section(key::WORLD_DENSITY, presets.size(Size::Sm), cx)
+            .child(slider(key::OVERLAY_WORLD_RADIUS, None, &RADII, now.radius, metres(now.radius, cx), radius, cx))
+            .child(slider(key::OVERLAY_WORLD_MOST, None, &MAX_PINS, now.max_pins, shown, limit, cx))
+            .child(row(key::WORLD_NAMES, Some(key::WORLD_NAMES_HELP), names.size(Size::Sm), cx))
+            .child(self.switch(key::WORLD_BRIEF, None, now.brief, |world, on| world.brief = on, cx))
+            .child(self.switch(
+                key::OVERLAY_WORLD_HEIGHTLESS,
+                Some(key::WORLD_LEVEL_HELP),
+                now.heightless,
+                |world, on| world.heightless = on,
+                cx,
+            ))
     }
 }
 
