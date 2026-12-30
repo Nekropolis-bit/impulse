@@ -61,14 +61,16 @@ pub use keys::bind_keys;
 use keys::{CONTEXT, CloseMap, FindPlace, NextMedia, PreviousMedia, TogglePins, ToggleSidebar};
 pub use live::{Face, Ground, LiveMap, Nearby, Picture, Standing, Tracking, Walked};
 pub use maps::{Maps, MapsEvent, Went};
-pub use markers::{Detail, Figure, Images, Label, LabelAt, Line, MarkerPalette, Piece, Pose, UNDER, Word, head, height, lettering};
+pub use markers::{
+    Detail, Drawn, Figure, Images, Label, LabelAt, Line, MarkerPalette, Piece, Pose, UNDER, Word, head, height, lettering, light,
+};
 pub use minimap::Minimap;
 use more::More;
 use packs::CompareBar;
 pub use panel::{map_panel, unmapped};
 pub use pictures::{KeptPictures, faint, fill, picture};
 use pins::Pins;
-pub use pins::{PinControls, PinSlots};
+pub use pins::{PinControls, PinSlots, Works};
 use screen::MapScreen;
 use sidebar::Sidebar;
 use stage::Stage;

@@ -23,6 +23,9 @@ parking_lot.workspace = true
 serde = { workspace = true, features = ["derive"] }
 sha2.workspace = true
 
+[build-dependencies]
+overlay-shader.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 windows = { workspace = true, features = [

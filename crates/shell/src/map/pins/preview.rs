@@ -2,7 +2,10 @@
 
 use std::iter::once;
 
-use client::map::{state::Face, world::Settings};
+use client::map::{
+    state::Face,
+    world::{Settings, nearest_pins},
+};
 use gpui_kit::{
     App, Corners, Div, ElementId, Hsla, Pixels, Window,
     component::{h_flex, v_flex},
@@ -11,6 +14,7 @@ use gpui_kit::{
     px,
 };
 use i18n::Key;
+use model::{Frame, Point};
 use tweak_ui::{
     Radius, Text, tokens,
     widgets::{clipped, frame, rounded_grid},
@@ -19,8 +23,8 @@ use tweak_ui::{
 use super::Pins;
 use crate::{
     map::{
-        Board, Figure, Label, LabelAt, Pose,
-        markers::{Drawn, Look, Marker, Piece, above},
+        Board,
+        markers::{DrawnPin, LabelAt, Look, Marker, PlacedImage, Pose, WorldPin, label_room},
     },
     ui::{key, text::t},
 };
@@ -34,6 +38,7 @@ enum Sample {
     Found,
     Tracked,
     Aimed,
+    Behind,
 }
 
 use Sample::*;
@@ -56,43 +61,38 @@ impl Sample {
             Found => (key::MAP_FOUND, 24),
             Tracked => (key::WORLD_TRACKED, 120),
             Aimed => (key::WORLD_NAMES_SIGHTS, 16),
+            Behind => (key::WORLD_WALLS, 20),
         }
     }
 
-    fn pose(self, now: Settings) -> Pose {
-        let (distance, count) = (self.label(now.radius).1.into(), self.count(now));
-        Pose { distance, tracked: self == Tracked, aimed: self == Aimed, count, parted: false }
+    fn count(self, standing: &[Self]) -> usize {
+        standing.iter().filter(|&&sample| sample == self).count()
     }
 
-    fn count(self, now: Settings) -> usize {
-        if self == Tracked {
-            return 1;
-        }
-        // A line of pins one behind another. Every other pin has no height.
-        let step = if now.heightless { 2 } else { 4 };
-        let away = |sample: &Sample| sample.label(now.radius).1;
-        let grouped_before = |limit: u16| usize::from(limit.saturating_sub(away(&Group)).div_ceil(step));
-        let most = usize::from(now.most);
-        let singles = [Near, Aimed, Found, Medium, Far];
-        let visible = |sample: &Sample| {
-            let distance = away(sample);
-            let nearer = singles.iter().filter(|pin| away(pin) < distance).count();
-            distance <= now.radius && nearer + grouped_before(distance) < most
-        };
-        if self == Group {
-            let shown = singles.iter().filter(|pin| visible(pin)).count();
-            grouped_before(now.radius.saturating_add(1)).min(most.saturating_sub(shown))
-        } else {
-            usize::from(visible(&self))
-        }
+    /// `count`: how many of it stand.
+    fn pose(self, count: usize, now: Settings) -> Pose {
+        Pose { distance: self.label(now.radius).1.into(), tracked: self == Tracked, aimed: self == Aimed, count, parted: false }
     }
+}
+
+/// Which stand of a line of pins one behind another: as in the game, the tracked one and those the limits leave.
+fn standing(now: &Settings) -> Vec<Sample> {
+    let metres = Frame::straight([0, 1, 2], Point { x: 0., y: 0. }, (1., 1.));
+    let away = |sample: Sample| sample.label(now.radius).1;
+    // Every other pin of the group has no height.
+    let step = if now.heightless { 2 } else { 4 };
+    let group = (away(Group)..=now.radius).step_by(step).map(|x| (x, Group));
+    let pins = [Far, Medium, Near, Found, Aimed].into_iter().chain(now.fades().then_some(Behind));
+    let pins = pins.map(|sample| (away(sample), sample)).chain(group);
+    let pins = pins.map(|(x, sample)| (Point { x: x.into(), y: 0. }, sample));
+    once(Tracked).chain(nearest_pins(&metres, Point { x: 0., y: 0. }, now, pins, |_| true)).collect()
 }
 
 /// Where the map has no groups to show.
 fn fallback(sample: Sample) -> u32 {
     match sample {
         Far | Aimed => 0x8adcff,
-        Medium | Found => 0xffb565,
+        Medium | Found | Behind => 0xffb565,
         Near | Tracked => 0x7ce6ab,
         Group => 0xe693db,
     }
@@ -117,17 +117,17 @@ pub(super) fn examples(board: &Board) -> Vec<Example<'_>> {
 }
 
 /// As wide as its marker and its label, at the window's own pixels; and how far it goes below its place.
-pub(super) fn laid(drawn: Drawn, window: &Window) -> (Div, Pixels) {
+pub(super) fn laid(drawn: DrawnPin, window: &Window) -> (Div, Pixels) {
     let of = |pixels: f32| px(pixels / window.scale_factor());
-    let corner = |piece: &Piece| piece.at.map(f32::round);
-    let edges = once(&drawn.marker).chain(&drawn.label).map(|piece| {
-        let ([left, top], [width, height]) = (corner(piece), piece.size());
+    let corner = |part: &PlacedImage| part.at.map(f32::round);
+    let edges = drawn.marker.iter().chain(&drawn.label).map(|part| {
+        let ([left, top], [width, height]) = (corner(part), part.size());
         [left, top, left + width, top + height]
     });
     let [left, top, right, bottom] = edges.fold([0_f32; 4], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
-    let pictures = once(drawn.marker).chain(drawn.count).chain(drawn.label).map(|piece| {
-        let ([x, y], [width, height], under) = (corner(&piece), piece.size(), f32::from(piece.under));
-        let picture = img(piece.image).absolute().top_0().left(of(-under)).w(of(width + 2. * under)).h(of(height));
+    let pictures = drawn.marker.into_iter().chain(drawn.count).chain(drawn.label).map(|part| {
+        let ([x, y], [width, height], overlap) = (corner(&part), part.size(), f32::from(part.overlap));
+        let picture = img(part.image).absolute().top_0().left(of(-overlap)).w(of(width + 2. * overlap)).h(of(height));
         div().absolute().left(of(x - left)).top(of(y - top)).w(of(width)).h(of(height)).overflow_hidden().child(picture)
     });
     (div().relative().flex_none().w(of(right - left)).h(of(bottom - top)).children(pictures), of(bottom))
@@ -137,7 +137,7 @@ pub(super) fn laid(drawn: Drawn, window: &Window) -> (Div, Pixels) {
 fn strips(now: Settings) -> Vec<Vec<Sample>> {
     let near = [Far, Medium, Near].into_iter().filter(|_| now.dynamic);
     let first: Vec<_> = near.chain(now.grouping.then_some(Group)).collect();
-    let second = vec![Found, Tracked, Aimed];
+    let second: Vec<_> = [Found, Tracked, Aimed].into_iter().chain(now.fades().then_some(Behind)).collect();
     let rows = if now.dynamic { vec![first, second] } else { vec![[first, second].concat()] };
     let pairs = |row: &[Sample]| row.chunks(2).map(<[_]>::to_vec).collect();
     match LabelAt::of(now.style) {
@@ -164,7 +164,7 @@ fn strip(cells: Vec<(Div, Div)>, top: Pixels, bottom: Pixels, cx: &App) -> Div {
 
 impl Pins {
     pub(super) fn preview(&mut self, now: Settings, window: &Window, cx: &App) -> Div {
-        let strips = strips(now);
+        let (strips, standing) = (strips(now), standing(&now));
         let round = (tokens(cx).radius(Radius::Base) - px(1.)).max(px(0.));
         let end = |at: usize, last| if at == last { round } else { px(0.) };
         let last = strips.len() - 1;
@@ -173,7 +173,7 @@ impl Pins {
         let strips = strips
             .into_iter()
             .enumerate()
-            .map(|(at, samples)| strip(self.cells(&samples, &mut examples, now, window, cx), end(at, 0), end(at, last), cx));
+            .map(|(at, samples)| strip(self.cells(&samples, &standing, &mut examples, now, window, cx), end(at, 0), end(at, last), cx));
         let strips: Vec<_> = strips.collect();
         frame(cx).flex().flex_col().children(strips)
     }
@@ -182,67 +182,82 @@ impl Pins {
     fn cells<'a>(
         &mut self,
         samples: &[Sample],
+        standing: &[Sample],
         examples: &mut impl Iterator<Item = Example<'a>>,
         now: Settings,
         window: &Window,
         cx: &App,
     ) -> Vec<(Div, Div)> {
         let board = self.board.read(cx);
-        let above_it = LabelAt::of(now.style) == LabelAt::Above;
+        let over = LabelAt::of(now.style) == LabelAt::Above;
         let room = room(samples.len(), now) as u16;
         let scale = window.scale_factor() * now.share();
         let drawn: Vec<_> = samples
             .iter()
             .map(|&sample| {
                 let (fill, face, name) = examples.next().unwrap_or((fallback(sample), None, ""));
-                let pose = sample.pose(now);
+                let pose = sample.pose(sample.count(standing), now);
                 let word = |fallback| if name.is_empty() { t(cx, fallback) } else { name.to_owned().into() };
-                let words = || match above_it {
+                let label = pose.label(&now, room, || match over {
                     true => (word(key::WORLD_CAMP), None),
                     false => (t(cx, key::OVERLAY_NEARBY_SAMPLE_NAME), Some(word(key::OVERLAY_NEARBY_SAMPLE_GROUP))),
-                };
-                let label = pose.named(&now).then(|| Label { name: (!pose.brief(&now)).then(words), room, distance: pose.distance });
+                });
                 let look = if pose.tracked { Look::Selected } else { Look::Plain };
                 let marker = Marker { fill, look, found: sample == Found, level: None };
-                let figure =
-                    Figure { style: now.style, detail: pose.detail(&now), marker, icon: board.icon(face, cx), count: pose.count, label };
-                self.images.figure(&figure, scale, cx)
+                let (detail, icon) = (pose.detail(&now), board.icon(face, cx));
+                self.images.world_pin(&WorldPin { style: now.style, detail, marker, icon, count: pose.count, label }, scale, cx)
             })
             .collect();
         // With room for a label, so that a choice of labels moves nothing.
-        let over = if above_it { above(scale) } else { 0. };
-        let highest = drawn.iter().flatten().map(|drawn| over - drawn.marker.at[1]).fold(0., f32::max) / window.scale_factor();
-        let pins: Vec<_> = drawn.into_iter().map(|drawn| drawn.map(|drawn| laid(drawn, window))).collect();
-        let lowest = pins.iter().flatten().map(|(_, below)| *below).fold(px(0.), Pixels::max);
-        let cells = samples.iter().zip(pins).map(|(&sample, pin)| {
-            let pin = pin.map(|(pin, below)| pin.mb(lowest - below));
-            let cell = v_flex().items_center().justify_end().flex_1().min_w_0().h(px(highest) + lowest).children(pin);
+        let above = if over { label_room(scale) } else { 0. };
+        let markers = drawn.iter().filter_map(|drawn| drawn.marker.as_ref());
+        let highest = markers.map(|marker| above - marker.at[1]).fold(0., f32::max) / window.scale_factor();
+        let pins: Vec<_> = drawn.into_iter().map(|drawn| laid(drawn, window)).collect();
+        let lowest = pins.iter().map(|(_, below)| *below).fold(px(0.), Pixels::max);
+        let cells = samples.iter().zip(pins).map(|(&sample, (pin, below))| {
+            let cell = v_flex().items_center().justify_end().flex_1().min_w_0().h(px(highest) + lowest).child(pin.mb(lowest - below));
             let title = sample.label(now.radius).0;
             let caption = clipped((ElementId::from(title.0), "sample"), Text::Hint, t(cx, title));
             let caption = caption.min_w_0().max_w_full().text_color(tokens(cx).color.text_2);
             let caption = v_flex().flex_1().min_w_0().items_center().child(caption);
-            (cell.when(sample.count(now) == 0, |cell| cell.opacity(0.18)), caption)
+            let shows = match sample {
+                _ if sample.count(standing) == 0 => 0.18,
+                Behind => f32::from(now.behind_walls) / 100.,
+                _ => 1.,
+            };
+            (cell.opacity(shows), caption)
         });
         cells.collect()
     }
 }
 
+#[cfg(test)]
+fn plain() -> Settings {
+    use client::map::world::{Names, Style};
+
+    Settings { radius: 100, style: Style::Round, names: Names::Near, behind_walls: 100, ..Settings::default() }
+}
+
 #[test]
 fn crowding_spares_the_tracked_pin_and_respects_the_budget() {
-    let now = Settings::default();
-    assert!(Group.count(Settings { heightless: true, ..now }) > Group.count(now));
-    assert!(Group.count(Settings { radius: 25, ..now }) < Group.count(now));
-    let few = Settings { most: 10, ..now };
-    assert_eq!([Far, Medium, Near, Group, Found, Tracked, Aimed].map(|s| s.count(few)), [0, 1, 1, 6, 1, 1, 1]);
+    let now = plain();
+    let counts = |now| {
+        let standing = standing(&now);
+        [Far, Medium, Near, Group, Found, Tracked, Aimed].map(|sample| sample.count(&standing))
+    };
+    assert_eq!(counts(now), [1, 1, 1, 21, 1, 1, 1]);
+    assert_eq!(counts(Settings { max_pins: 10, ..now }), [0, 1, 1, 6, 1, 1, 1]);
+    assert_eq!(counts(Settings { heightless: true, ..now }), [0, 1, 1, 26, 1, 1, 1]);
+    assert_eq!(counts(Settings { radius: 25, ..now }), [1, 0, 1, 2, 1, 1, 1]);
 }
 
 #[test]
 fn each_distance_looks_its_own_at_every_radius() {
-    use crate::map::Detail;
+    use crate::map::markers::Detail;
 
     for radius in client::map::world::RADII {
-        let now = Settings { radius, ..Settings::default() };
-        let detail = |sample: Sample| Some(sample.pose(now)).filter(|pose| pose.distance <= radius.into()).map(|pose| pose.detail(&now));
+        let now = Settings { radius, ..plain() };
+        let detail = |sample: Sample| Some(sample.pose(1, now)).filter(|pose| pose.distance <= radius.into()).map(|pose| pose.detail(&now));
         let medium = (radius > 25).then_some(Detail::Small);
         assert_eq!([Near, Medium, Far].map(detail), [Some(Detail::Full), medium, Some(Detail::Dot)], "{radius}");
     }
@@ -250,7 +265,7 @@ fn each_distance_looks_its_own_at_every_radius() {
 
 #[test]
 fn only_what_the_settings_make_different_is_shown() {
-    let now = Settings::default();
+    let now = plain();
     let single = Settings { grouping: false, ..now };
     let (all, sights) = (vec![vec![Far, Medium], vec![Near, Group]], vec![Found, Tracked, Aimed]);
     assert_eq!(strips(now), [all.clone(), vec![sights.clone()]].concat());
@@ -259,5 +274,6 @@ fn only_what_the_settings_make_different_is_shown() {
     assert_eq!(strips(Settings { dynamic: false, ..single }), [vec![Found, Tracked, Aimed]]);
     assert_eq!(strips(Settings { size: 75, ..now }), [all.concat(), sights]);
     let pairs = |now| strips(now).iter().map(Vec::len).collect::<Vec<_>>() == [2, 2, 2, 1];
+    assert_eq!(strips(Settings { behind_walls: 0, ..now })[2..], [vec![Found, Tracked], vec![Aimed, Behind]]);
     assert!(pairs(Settings { style: client::map::world::Style::Flag, ..now }) && pairs(Settings { size: 150, ..now }));
 }

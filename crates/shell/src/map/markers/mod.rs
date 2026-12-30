@@ -16,8 +16,8 @@ use tweak_ui::tokens;
 
 use symbol::{Emblem, PICTURE, brightness, hex, marker_svg};
 pub use symbol::{FOUND_OPACITY, GROUP_CELL, GROUP_RADIUS, HEAD_ABOVE, HEAD_RADIUS, Look, Marker, MarkerPalette, SIZE, TIP, ink};
-use world::Art;
-pub use world::{Detail, Drawn, Figure, Label, LabelAt, Line, Piece, Pose, UNDER, Word, above, head, height, lettering};
+use world::{Art, On};
+pub use world::{Detail, Drawn, Figure, Label, LabelAt, Line, Piece, Pose, UNDER, Word, above, head, height, lettering, light};
 
 impl MarkerPalette {
     pub fn of(cx: &App) -> Self {
@@ -59,7 +59,7 @@ struct Body {
     scale: u32,
     palette: MarkerPalette,
     /// In the game's own world.
-    world: Option<(Style, Detail)>,
+    world: Option<On>,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -93,13 +93,19 @@ impl Images {
         scale: f32,
         cx: &App,
     ) -> Option<(Arc<RenderImage>, [f32; 2])> {
-        let art = Art::of(style, detail);
+        let on = On::Place(style, detail);
+        let art = Art::of(on);
         let (left, top) = art.tip();
         // One dot for every icon it does not show.
         let icon = if art.icon().is_some() { icon } else { GroupIcon::Default };
-        let image =
-            self.sprite(Body { marker, scale: scale.to_bits(), palette: world::PALETTE, world: Some((style, detail)) }, icon, cx)?;
+        let image = self.sprite(Body { marker, scale: scale.to_bits(), palette: world::PALETTE, world: Some(on) }, icon, cx)?;
         Some((image, [left as f32 * scale, top as f32 * scale]))
+    }
+
+    /// For the dark faces of a body, whatever the pin's color.
+    pub fn face(&mut self, icon: GroupIcon, scale: f32, cx: &App) -> Option<Arc<RenderImage>> {
+        let marker = Marker { fill: world::PALETTE.light, look: Look::Plain, found: false, level: None };
+        self.sprite(Body { marker, scale: scale.to_bits(), palette: world::PALETTE, world: Some(On::Face) }, icon, cx)
     }
 
     fn sprite(&mut self, body: Body, icon: GroupIcon, cx: &App) -> Option<Arc<RenderImage>> {
@@ -113,7 +119,7 @@ impl Images {
         self.made
             .entry(Key::Marker(body, head))
             .or_insert_with(|| {
-                let art = world.map(|(style, detail)| Art::of(style, detail));
+                let art = world.map(Art::of);
                 let factor = f64::from(scale) * art.map_or(marker.look.scale(), |_| 1.);
                 let (width, height) = art.map_or(SIZE, Art::size);
                 let make = || {

@@ -1,4 +1,4 @@
-use model::Rect;
+use model::{Rect, World};
 
 use super::*;
 

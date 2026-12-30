@@ -7,7 +7,7 @@ use gpui_kit::{App, RenderImage, SharedString};
 
 use super::{
     super::{GroupIcon, Images, Key, Marker},
-    Art, Detail, LabelAt, Line, UNDER, Word, head, height,
+    Art, Detail, LabelAt, Line, On, UNDER, Word, head, height,
     words::{DETAIL, INSET, flag_height},
 };
 use crate::ui::text::{Texts, digits};
@@ -74,25 +74,40 @@ impl Images {
         let (image, tip) = self.world(marker, icon, (style, detail), scale, cx)?;
         let [half, up] = head(style, detail).map(|side| side * scale);
         let at = LabelAt::of(style);
-        let count = (count > 1).then(|| Word::Count(digits(cx, &count.to_string()).into())).and_then(|count| {
-            let image = self.word(count, scale, cx)?;
-            let [width, height] = Piece { image: image.clone(), at: [0.; 2], under: 0 }.size();
-            let beyond = half + COUNT[0] * scale;
+        let count = self.count(count, scale, cx).map(|count| {
+            let ([width, height], beyond) = (count.size(), half + COUNT[0] * scale);
             // On the shoulder no flag is at.
             let left = if at == LabelAt::Beside { -beyond } else { beyond - width };
-            Some(Piece { image, at: [left, -height - up - COUNT[1] * scale], under: 0 })
+            Piece { at: [left, -height - up - COUNT[1] * scale], ..count }
         });
         let label = label.as_ref().and_then(|label| match at {
             LabelAt::Above => self.above(label, tip[1], scale, cx),
             LabelAt::Beside => {
                 // A smaller marker has a smaller flag.
                 let share = (half / (head(style, Detail::Full)[0] * scale)).min(1.);
-                let right = Art::of(style, detail).right() * scale;
+                let right = Art::of(On::Place(style, detail)).right() * scale;
                 self.beside(label, marker.fill, [right, -up], scale * share, cx)
             }
         });
         let marker = Piece { image, at: tip.map(|at| -at), under: 0 };
         Some(Drawn { marker, count, label: label.unwrap_or_default() })
+    }
+
+    /// Over a body that has the icon on it: the count and the label.
+    pub fn banner(&mut self, count: usize, label: Option<&Label>, scale: f32, cx: &App) -> (Option<Piece>, Vec<Piece>) {
+        let count = self.count(count, scale, cx).map(|count| {
+            let [width, height] = count.size();
+            Piece { at: [-(width / 2.).round(), -(APART * scale).round() - height], ..count }
+        });
+        let tall = count.as_ref().map_or(0., |count| -count.at[1]);
+        let label = label.and_then(|label| self.above(label, tall, scale, cx));
+        (count, label.unwrap_or_default())
+    }
+
+    /// Of more than one.
+    fn count(&mut self, count: usize, scale: f32, cx: &App) -> Option<Piece> {
+        let count = (count > 1).then(|| Word::Count(digits(cx, &count.to_string()).into()))?;
+        Some(Piece { image: self.word(count, scale, cx)?, at: [0.; 2], under: 0 })
     }
 
     /// In the middle, over a marker `tall` pixels high.

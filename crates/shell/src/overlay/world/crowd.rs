@@ -15,8 +15,13 @@ pub(super) struct Seen {
     pub at: [f32; 3],
     /// `None`: out of the frame. One there would take those at the frame's edge along.
     pub pixel: Option<[f32; 2]>,
+    /// So many pixels over that and to each side it is aimed at too.
+    pub head: f32,
+    pub half: f32,
     /// It stands only for those of its own; `None`: for itself.
     pub kind: Option<bool>,
+    /// The tracked one: those that part take its place, for its body tells more.
+    pub sought: bool,
 }
 
 pub(super) struct Aim {
@@ -43,6 +48,12 @@ pub(super) struct Spot {
     pub parted: bool,
 }
 
+impl Spot {
+    pub fn alone(pin: usize) -> Self {
+        Self { pin, place: pin, shift: [0.; 2], count: 1, parted: false }
+    }
+}
+
 /// `pins` are nearest first, and so are the spots, after those that parted. `angle`: its tangent, seen from the `eye`.
 pub(super) fn arranged(pins: &[Seen], eye: Option<[f32; 3]>, angle: f32, aim: Option<Aim>) -> Vec<Spot> {
     let all = pins.iter().enumerate().map(|(pin, seen)| (pin, seen.at, seen.pixel.map(|_| true)));
@@ -59,7 +70,7 @@ pub(super) fn arranged(pins: &[Seen], eye: Option<[f32; 3]>, angle: f32, aim: Op
         .collect();
     let rest = pins.iter().enumerate().filter(|(pin, _)| !parted.contains(pin));
     let rest = rest.map(|(pin, seen)| (pin, seen.at, seen.pixel.and(seen.kind)));
-    let whole = |way: Vec<usize>| Spot { pin: way[0], place: way[0], shift: [0.; 2], count: way.len(), parted: false };
+    let whole = |way: Vec<usize>| Spot { count: way.len(), ..Spot::alone(way[0]) };
     spots.extend(crowd(rest, eye, angle).into_iter().map(whole));
     spots
 }
@@ -71,10 +82,15 @@ fn shift(slot: usize, slots: usize, column: bool) -> [f32; 2] {
 /// The pins of the one way of `ways` that part: only one, or they would lie on each other.
 fn parting(pins: &[Seen], ways: Vec<Vec<usize>>, aim: &Aim) -> Vec<usize> {
     let parts = ways.into_iter().filter(|way| way.len() > 1).filter_map(|mut way| {
-        // By the place: a step of the player's may change which is nearest.
-        way.sort_by(|&a, &b| pins[a].at.partial_cmp(&pins[b].at).unwrap_or(std::cmp::Ordering::Equal));
-        let ([x, y], slots) = (pins[way[0]].pixel?, way.len().min(MOST));
-        let away = |[along, down]: [f32; 2]| (x + along * aim.scale - aim.at[0]).hypot(y + down * aim.scale - aim.at[1]);
+        // By the place: a step of the player's may change which is nearest. First one with a body, for all stand over it.
+        let order = |pin: usize| (!pins[pin].sought, pins[pin].head <= 0., pins[pin].at);
+        way.sort_by(|&a, &b| order(a).partial_cmp(&order(b)).unwrap_or(std::cmp::Ordering::Equal));
+        let (&Seen { pixel, head, half, .. }, slots) = (&pins[way[0]], way.len().min(MOST));
+        let [x, y] = pixel?;
+        let away = |[along, down]: [f32; 2]| {
+            let [aside, below] = [x + along * aim.scale - aim.at[0], y + down * aim.scale - aim.at[1]];
+            (aside - aside.clamp(-half, half)).hypot(below - below.clamp(0., head))
+        };
         let held = aim.held.is_some_and(|held| way.contains(&held));
         let from_place = away([0.; 2]);
         let near = if held { (0..slots).map(|slot| away(shift(slot, slots, aim.column))).fold(from_place, f32::min) } else { from_place };
@@ -125,7 +141,7 @@ mod tests {
 
     /// `x` to the right of the way ahead, which is at 500, 300 of the picture.
     fn seen(x: f32, y: f32, kind: Option<bool>) -> Seen {
-        Seen { at: [100. + x, y, 5.], pixel: (y > 0.).then(|| [500. + 1000. * x / y, 300.]), kind }
+        Seen { at: [100. + x, y, 5.], pixel: (y > 0.).then(|| [500. + 1000. * x / y, 300.]), head: 0., half: 0., kind, sought: false }
     }
 
     fn aim(x: f32, held: Option<usize>) -> Option<Aim> {
@@ -160,6 +176,27 @@ mod tests {
         assert_eq!(spots(aim(565., None)).len(), 4);
         assert!(spots(aim(565., None)).iter().all(|(_, shift, _)| *shift == 0.), "farther they stay");
         assert_eq!(spots(aim(605., Some(2)))[2], (2, 46., 1), "till the aim leaves the last of them");
+    }
+
+    #[test]
+    fn those_with_a_body_part_anywhere_on_it() {
+        let parts = |(head, half), at| {
+            let pins = [(); 2].map(|()| Seen { head, half, ..seen(0., 10., None) });
+            arranged(&pins, Some(EYE), 0.026, Some(Aim { at, ..aim(500., None).unwrap() }))[0].parted
+        };
+        assert_eq!([[500., 239.], [500., 237.]].map(|at| parts((0., 0.), at)), [true, false]);
+        let body = [[500., 100.], [500., 39.], [500., 37.], [600., 100.], [641., 100.], [643., 100.]].map(|at| parts((200., 80.), at));
+        assert_eq!(body, [true, true, false, true, true, false]);
+    }
+
+    #[test]
+    fn those_that_part_take_the_place_of_the_tracked_one_or_of_one_with_a_body() {
+        let place = |bodies: [(f32, bool); 3]| {
+            let pins = bodies.map(|(head, sought)| Seen { head, sought, ..seen(0., 10., None) });
+            arranged(&pins, Some(EYE), 0.026, aim(500., None))[0].place
+        };
+        let none = (0., false);
+        assert_eq!([place([none; 3]), place([none, none, (50., false)]), place([none, (50., false), (50., true)])], [0, 2, 2]);
     }
 
     #[test]

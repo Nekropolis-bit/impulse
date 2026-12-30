@@ -1,6 +1,7 @@
 //! Drawing inside a game's own frame: the overlay loaded into the game, which shows the textures it is given.
 
 use futures::{future::BoxFuture, stream::BoxStream};
+use serde::{Deserialize, Serialize};
 
 use crate::{Failure, Process};
 
@@ -49,22 +50,31 @@ pub struct World {
     pub sights: BoxStream<'static, Sight>,
 }
 
+type Point = [f32; 3];
+
 pub struct Projection {
     /// Focal length in pixels.
     pub focal: f32,
-    pub pixel: Box<dyn Fn([f32; 3]) -> Option<[f32; 2]>>,
+    pub pixel: Box<dyn Fn(Point) -> Option<[f32; 2]>>,
+    /// Of the body that stands at a point. `None` without one.
+    pub head: Box<dyn Fn(Point) -> Option<Point>>,
 }
 
 /// Calls queue and return at once, as `Layers`' do.
 pub trait Scene: Send {
     /// The picture the marks are cut from: BGRA, multiplied by its alpha. A part that a mark shows stays as it is.
     fn atlas(&self, size: (u32, u32), bgra: Vec<u8>);
-    /// Instead of those before, back to front.
-    fn show(&self, marks: Vec<WorldMark>);
+    /// Instead of those before, back to front. Those with a body lie below all the sprites; without `body` nothing stands at them.
+    fn show(&self, marks: Vec<WorldMark>, body: Option<Body>);
+    fn clear(&self) {
+        self.show(Vec::new(), None);
+    }
+    /// Whether bodies show in this game: known with its first frame.
+    fn bodies(&self) -> bool;
     /// `None` while it is looked for.
     fn camera(&self) -> Option<Camera>;
     /// Project a batch with a single camera sample. Points behind the camera have no pixel.
-    fn projection(&self) -> Option<Projection>;
+    fn projection(&self, body: Option<Body>) -> Option<Projection>;
     /// The size of the game's frame, once there is one.
     fn frame(&self) -> Option<(u32, u32)>;
     /// Shows a ring over a pixel of the game's frame that lies on what is there, until `None`. Only where `pick` tells a point.
@@ -121,6 +131,43 @@ pub struct WorldMark {
     /// Inside a game whose depth is known it fades behind what is nearer by more than this, in the marks' units. 0: it never does. Marks
     /// of one place fade together.
     pub slack: f32,
+    pub stand: Stand,
+}
+
+/// How a mark stands at its place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stand {
+    #[default]
+    Flat,
+    /// The sprite's anchor is on the head of the body that stands there.
+    Over,
+    /// The `Body` stands there, with the sprite for its icon.
+    Body {
+        /// Red, green and blue.
+        colour: [u8; 3],
+        /// Dim and still.
+        quiet: bool,
+        /// With a beam over it and rings on the ground.
+        target: bool,
+    },
+}
+
+/// What stands at the marks that have a body: the same at all of them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Body {
+    pub solid: Solid,
+    /// In the marks' units.
+    pub metre: f32,
+    /// Of its own size.
+    pub share: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Solid {
+    /// It alone has the icon on it.
+    Medal,
+    Beacon,
+    Chevrons,
 }
 
 /// A ring of dots with one in the middle: those of its edge lie below those of its line.

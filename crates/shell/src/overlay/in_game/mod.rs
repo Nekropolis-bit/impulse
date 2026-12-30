@@ -5,6 +5,7 @@
 #[cfg(test)]
 mod tests;
 mod veil;
+mod world;
 
 use std::{
     cell::{Cell, RefCell},
@@ -15,10 +16,10 @@ use std::{
 
 use blocking::unblock;
 use client::{library::GameId, profile::OverlayMode};
-use futures::{StreamExt, stream::BoxStream};
+use futures::StreamExt;
 use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, MirrorFence, MirrorFrame, ScrollCursor, Task, WeakEntity};
 use i18n::Key;
-use model::{Canvas, CanvasEvent, Cursor, Failure, FailureKind, Fence, Layers, Process, Scene, Sight, Texture, World};
+use model::{Canvas, CanvasEvent, Cursor, Failure, FailureKind, Fence, Layers, Process, Scene, Texture};
 use overlay_window::place;
 
 pub(super) use veil::Veiled;
@@ -170,14 +171,6 @@ impl InGame {
         own.unwrap_or(settings.prefs().overlay()).here()
     }
 
-    /// Whether what works only inside `game` does: as it runs, else by its mode.
-    pub(super) fn inside(&self, game: Option<&GameId>, cx: &App) -> bool {
-        match game.is_some() && self.runs.read(cx).live_game() == game {
-            true => self.coming() || self.size().is_some() && !self.world_over(),
-            false => self.mode_of(game, cx) == OverlayMode::InGame,
-        }
-    }
-
     /// The live game's overlay is OFF: no canvas, no keys, no HUD.
     pub fn off(&self) -> bool {
         self.mode == OverlayMode::Off
@@ -281,7 +274,7 @@ impl InGame {
         }
         // Whoever has marks in it shows them again.
         if let Some(scene) = &self.scene {
-            scene.show(Vec::new());
+            scene.clear();
             scene.aim(None);
         }
         Some(Veiled(veil.clone()))
@@ -290,38 +283,6 @@ impl InGame {
     /// A shot of the game is taken now.
     pub(super) fn veiled(&self) -> bool {
         self.veil.as_ref().is_some_and(|veil| veil.shots.get() > 0)
-    }
-
-    /// Whether the live game's world may be opened: inside it, else over it once nothing is on its way inside.
-    pub(super) fn opens_world(&self, cx: &App) -> bool {
-        self.size().is_some() || !client::wine() && !self.off() && !self.coming() && self.runs.read(cx).process().is_some()
-    }
-
-    /// Looks for the game's camera, in the place of the world before.
-    pub(super) fn open_world(&mut self, known: &[String], now: bool, cx: &App) -> Result<BoxStream<'static, Sight>, Failure> {
-        let inside = self.layers.as_ref().filter(|_| self.size().is_some());
-        let World { scene, sights } = match (inside, self.runs.read(cx).process()) {
-            (Some(layers), _) => layers.world(known, now)?,
-            (None, Some(game)) => self.dll.read(cx).files().over(game, known, now)?,
-            (None, None) => return Err(Failure::new(FailureKind::GameExited)),
-        };
-        self.scene_over = inside.is_none();
-        scene.hide_from_capture(self.settings.read(cx).prefs().hide_from_capture);
-        self.scene = Some(scene);
-        Ok(sights)
-    }
-
-    /// The world is open over the game.
-    pub(super) fn world_over(&self) -> bool {
-        self.scene.is_some() && self.scene_over
-    }
-
-    pub(super) fn close_world(&mut self) {
-        self.scene = None;
-    }
-
-    pub(super) fn scene(&self) -> Option<&dyn Scene> {
-        self.scene.as_deref()
     }
 
     /// A window's cursor callback: the cursor it wants shows over `layer` in the game.

@@ -135,9 +135,9 @@ impl Hud {
         let look = cx.new(|cx| map::Look::new(layer.clone(), &eye, &settings, cx)).into();
         let camera = cx.new(|cx| map::Camera::new(eye, &library, &runs, &trainers, &settings, cx));
         let sign = cx.new(|cx| map::Sign::new(camera.clone(), cx)).into();
-        let inside = in_game.clone();
-        let inside = Rc::new(move |game: Option<&GameId>, cx: &App| inside.read(cx).inside(game, cx));
-        map.update(cx, |map, cx| map.set_slots(PinSlots { look, camera: camera.into(), inside }, sign, cx));
+        let works = in_game.clone();
+        let works = Rc::new(move |game: Option<&GameId>, cx: &App| works.read(cx).works(game, cx));
+        map.update(cx, |map, cx| map.set_slots(PinSlots { look, camera: camera.into(), works }, sign, cx));
         let tweaks = [
             (MODS, mods::tweaks(&settings)),
             (MINIMAP, minimap::tweaks(&hotkeys, live_map.clone(), cx)),

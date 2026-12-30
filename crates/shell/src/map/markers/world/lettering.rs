@@ -50,10 +50,15 @@ impl Run<'_> {
 }
 
 pub fn escaped(text: &str) -> String {
-    text.replace('&', "&#38;").replace('<', "&#60;")
+    text.replace('&', "&#38;").replace('<', "&#60;").replace('>', "&#62;")
 }
 
 /// `size` in pixels.
 pub fn drawn(svg: &str, [width, height]: [f32; 2], cx: &App) -> Option<Arc<RenderImage>> {
     render(svg, width.round() as u32, height.round() as u32, cx)
+}
+
+#[test]
+fn no_text_ends_what_it_is_in() {
+    assert_eq!(escaped("A]]>B & <C>"), "A]]&#62;B &#38; &#60;C&#62;");
 }

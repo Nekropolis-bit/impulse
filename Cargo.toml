@@ -28,6 +28,7 @@ overlay = { path = "crates/overlay" }
 # Our own overlay, in the game and over it: impulse-overlay's repository, checked out beside this one.
 overlay-gpu = { path = "../impulse-overlay/crates/gpu" }
 overlay-sdk = { path = "../impulse-overlay/crates/sdk", default-features = false, features = ["inside", "over"] }
+overlay-shader = { path = "../impulse-overlay/crates/shader" }
 overlay-window = { path = "../impulse-overlay/crates/window" }
 pe = { path = "crates/pe" }
 plugins = { path = "crates/plugins" }

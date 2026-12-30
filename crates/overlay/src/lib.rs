@@ -3,6 +3,7 @@
 
 mod canvas;
 mod files;
+mod models;
 #[cfg(test)]
 mod tests;
 

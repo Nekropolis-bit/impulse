@@ -184,7 +184,7 @@ impl WorldPins {
         }
         let wanted = wanted.map(|(frame, tracker)| (frame.cloned(), tracker.clone()));
         if let Some(scene) = self.in_game.read(cx).scene() {
-            scene.show(Vec::new());
+            scene.clear();
         }
         self.cancel_edit(cx);
         self.pins = wanted.and_then(|(frame, tracker)| self.open(frame, tracker, cx));
@@ -218,7 +218,7 @@ impl WorldPins {
         let stood = self.stand(cx);
         if stood.is_none() {
             if let Some(scene) = self.in_game.read(cx).scene() {
-                scene.show(Vec::new());
+                scene.clear();
             }
             self.cancel_edit(cx);
         }

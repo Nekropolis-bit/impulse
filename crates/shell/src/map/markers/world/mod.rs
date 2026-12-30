@@ -6,15 +6,22 @@ pub mod lettering;
 mod words;
 
 use client::map::world::{Names, Settings};
+use gpui_kit::{Hsla, rgb};
 
-use super::symbol::MarkerPalette;
-pub(super) use art::Art;
+use super::{rgb_u32, symbol::MarkerPalette};
+pub(super) use art::{Art, On};
 pub use art::{LabelAt, head};
 pub use figure::{Drawn, Figure, Label, Piece, above};
 pub use words::{Line, UNDER, Word, height};
 
 /// Of all games, whatever the theme: over a game's picture.
 pub(super) const PALETTE: MarkerPalette = MarkerPalette { dark: 0x080b12, light: 0xffffff, accent: 0x74ffe0 };
+
+/// Of the same hue, no darker than light is: a map may have black for a color.
+pub fn light(color: u32) -> u32 {
+    let color: Hsla = rgb(color).into();
+    rgb_u32(Hsla { l: color.l.max(0.85 - 0.25 * color.s), ..color })
+}
 
 /// Of the radius: farther a pin is a dot.
 const FAR: f64 = 0.6;
@@ -61,6 +68,15 @@ impl Pose {
         now.brief && !self.aimed && !self.tracked
     }
 
+    /// Whether the body of `Settings::solid` stands under it.
+    pub fn stands(&self, now: &Settings) -> bool {
+        now.solid.is_some() && (self.tracked || !self.far(now))
+    }
+
+    fn far(&self, now: &Settings) -> bool {
+        now.dynamic && self.distance > NEAR.max(FAR * f64::from(now.radius))
+    }
+
     pub fn detail(&self, now: &Settings) -> Detail {
         let least = match LabelAt::of(now.style) {
             _ if self.count > 1 || self.parted => Detail::Full,
@@ -72,7 +88,7 @@ impl Pose {
             _ if self.aimed => Detail::Aimed,
             _ if self.tracked => Detail::Tracked,
             near if near <= NEAR || !now.dynamic => Detail::Full,
-            far if far > FAR * f64::from(now.radius) => least,
+            _ if self.far(now) => least,
             _ => least.max(Detail::Small),
         }
     }
@@ -81,6 +97,7 @@ impl Pose {
 #[cfg(test)]
 mod tests {
     use client::map::world::Style;
+    use model::Solid;
 
     use super::*;
 
@@ -103,6 +120,20 @@ mod tests {
         assert_eq!(sought.map(|pose| pose.detail(&settings(100))), details);
         let same = Settings { dynamic: false, ..settings(100) };
         assert_eq!([21., 90.].map(|distance| Pose { distance, ..ALONE }.detail(&same)), [Detail::Full; 2]);
+    }
+
+    #[test]
+    fn a_body_stands_near_and_under_the_tracked_pin() {
+        let settings = Settings { solid: Some(Solid::Medal), ..Settings::default() };
+        let near = Pose { distance: 60., ..ALONE };
+        let poses = [near, Pose { parted: true, ..near }, ALONE, Pose { count: 2, ..ALONE }, Pose { tracked: true, ..ALONE }];
+        assert_eq!(poses.map(|pose| pose.stands(&settings)), [true, true, false, false, true]);
+        assert!(ALONE.stands(&Settings { dynamic: false, ..settings }) && !near.stands(&Settings::default()));
+    }
+
+    #[test]
+    fn light_keeps_its_hue_and_is_never_dark() {
+        assert_eq!([0x000000, 0x6f6f6f, 0xc26700, 0x0041fa, 0x74ffe0].map(light), [0xd9d9d9, 0xd9d9d9, 0xff9f33, 0x3368ff, 0x74ffe0]);
     }
 
     #[test]

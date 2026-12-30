@@ -45,7 +45,14 @@ pub struct PinControls<'a> {
     pub hotkeys: &'a Entity<Hotkeys>,
 }
 
-type Inside = Rc<dyn Fn(Option<&GameId>, &App) -> bool>;
+/// What shows and works in a game besides flat pins.
+#[derive(Clone, Copy, Default)]
+pub struct Works {
+    pub inside: bool,
+    pub bodies: bool,
+}
+
+type WorksIn = Rc<dyn Fn(Option<&GameId>, &App) -> Works>;
 
 /// What only the overlay knows.
 pub struct PinSlots {
@@ -53,8 +60,7 @@ pub struct PinSlots {
     pub look: AnyView,
     /// Under the settings, always in view: pins stand by it alone.
     pub camera: AnyView,
-    /// Whether what works only inside a game does in this one.
-    pub inside: Inside,
+    pub works: WorksIn,
 }
 
 pub struct Pins {
@@ -167,7 +173,7 @@ impl Render for Pins {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = self.settings.read(cx).prefs().world;
         let game = self.board.read(cx).game();
-        let inside = self.slots.as_ref().is_some_and(|slots| (slots.inside)(game, cx));
+        let Works { inside, bodies } = self.slots.as_ref().map_or_else(Works::default, |slots| (slots.works)(game, cx));
         let on = toggle(key::OVERLAY_WORLD.0, t(cx, key::OVERLAY_WORLD), now.on, self.change(|world, on| world.on = on), cx);
         let on = h_flex().flex_none().gap(tokens(cx).u(2.)).child(self.shows.clone()).child(on);
         let mut top = group(cx).border_t_0().child(row(key::OVERLAY_WORLD, key::WORLD_PINS_HELP, on, cx));
@@ -178,6 +184,7 @@ impl Render for Pins {
             let walls = |world: &mut world::Settings, on| world.walls = on;
             top = top
                 .child(self.styles(now, window, cx))
+                .when(bodies, |top| top.child(self.solids(now, window, cx)))
                 .child(self.size(now, cx))
                 .child(self.switch(key::WORLD_DYNAMIC, key::WORLD_DYNAMIC_HELP, now.dynamic, smaller, cx))
                 .child(self.switch(key::WORLD_GROUPING, key::WORLD_GROUPING_HELP, now.grouping, groups, cx))
