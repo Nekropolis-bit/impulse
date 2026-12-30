@@ -182,6 +182,7 @@ impl Render for Pins {
             let smaller = |world: &mut world::Settings, on| world.dynamic = on;
             let groups = |world: &mut world::Settings, on| world.grouping = on;
             let walls = |world: &mut world::Settings, on| world.walls = on;
+            let menus = |world: &mut world::Settings, on| world.hide_in_menus = on;
             top = top
                 .child(self.styles(now, window, cx))
                 .when(bodies, |top| top.child(self.solids(now, window, cx)))
@@ -189,6 +190,7 @@ impl Render for Pins {
                 .child(self.switch(key::WORLD_DYNAMIC, key::WORLD_DYNAMIC_HELP, now.dynamic, smaller, cx))
                 .child(self.switch(key::WORLD_GROUPING, key::WORLD_GROUPING_HELP, now.grouping, groups, cx))
                 .when(inside, |top| top.child(self.switch(key::WORLD_WALLS, key::WORLD_WALLS_HELP, now.walls, walls, cx)))
+                .child(self.switch(key::WORLD_MENUS, key::WORLD_MENUS_HELP, now.hide_in_menus, menus, cx))
                 .child(self.preview(now, window, cx));
         }
         // The return button must stay available with pins off.

@@ -53,6 +53,7 @@ pub struct World {
 type Point = [f32; 3];
 
 pub struct Projection {
+    pub camera: Camera,
     /// Focal length in pixels.
     pub focal: f32,
     pub pixel: Box<dyn Fn(Point) -> Option<[f32; 2]>>,

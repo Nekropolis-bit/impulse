@@ -2,6 +2,7 @@
 //! far behind the player it hangs.
 
 mod fit;
+mod menu;
 mod orbit;
 
 use std::collections::HashMap;
@@ -9,6 +10,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 pub use fit::{Fit, Fitting};
+pub use menu::{Menu, Seen};
 pub use orbit::{Hang, Orbit};
 
 use crate::{

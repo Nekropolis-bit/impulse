@@ -5,15 +5,15 @@ use std::mem;
 
 use windows::{
     Win32::{
-        Foundation::{HWND, LPARAM, POINT, WPARAM},
+        Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
         Graphics::{
             Dwm::{DWMWA_FORCE_ICONIC_REPRESENTATION, DwmSetWindowAttribute},
             Gdi::ClientToScreen,
         },
         UI::WindowsAndMessaging::{
-            EnumWindows, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, PostMessageW, SW_HIDE,
-            SW_RESTORE, SW_SHOW, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, SetCursorPos, SetForegroundWindow, ShowWindow, WM_MOUSEFIRST,
-            WM_MOUSEHWHEEL, WM_MOUSELAST, WM_MOUSEWHEEL,
+            CURSOR_SHOWING, CURSORINFO, EnumWindows, GetCursorInfo, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+            IsWindow, IsWindowVisible, PostMessageW, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, SetCursorPos,
+            SetForegroundWindow, ShowWindow, WM_MOUSEFIRST, WM_MOUSEHWHEEL, WM_MOUSELAST, WM_MOUSEWHEEL,
         },
     },
     core::BOOL,
@@ -23,6 +23,27 @@ pub fn window() -> Option<HWND> {
     // SAFETY: no arguments.
     let window = unsafe { GetForegroundWindow() };
     (!window.is_invalid()).then_some(window)
+}
+
+/// The system's cursor.
+#[derive(Clone, Copy, Debug)]
+pub struct Cursor {
+    /// Across the screen, hidden too.
+    pub x: i32,
+    /// Over the window in front: beside it, it is another's.
+    pub shown: bool,
+}
+
+/// `None` behind a locked screen.
+pub fn cursor() -> Option<Cursor> {
+    let mut told = CURSORINFO { cbSize: mem::size_of::<CURSORINFO>() as u32, ..Default::default() };
+    // SAFETY: a structure of the size it says.
+    unsafe { GetCursorInfo(&mut told) }.ok()?;
+    let (POINT { x, y }, mut front) = (told.ptScreenPos, RECT::default());
+    // SAFETY: a rect of ours.
+    unsafe { GetWindowRect(window()?, &mut front) }.ok()?;
+    let over = (front.left..front.right).contains(&x) && (front.top..front.bottom).contains(&y);
+    Some(Cursor { x, shown: over && told.flags == CURSOR_SHOWING && !told.hCursor.is_invalid() })
 }
 
 pub fn is_window(window: HWND) -> bool {

@@ -14,11 +14,13 @@ mod sight;
 mod stand;
 mod wheel;
 
-use std::time::Duration;
+use std::{mem, time::Duration};
 
+use client::camera::{Menu, Seen};
+use foreground::Cursor;
 use futures::StreamExt;
-use gpui_kit::{Context, Entity, Task};
-use model::{CanvasEvent, Frame, Modifiers};
+use gpui_kit::{App, Context, Entity, Task};
+use model::{CanvasEvent, Frame, Modifiers, Projection};
 
 use super::{
     Layer,
@@ -40,7 +42,8 @@ use wheel::Wheel;
 const WM_MOUSEMOVE: u32 = 0x200;
 
 /// The camera is the overlay's to follow, in each frame: this is for the player's place and what the labels say.
-const EVERY: Duration = Duration::from_millis(250);
+const EVERY: Duration = Menu::INTERVAL.saturating_mul(TIMES);
+const TIMES: u32 = 5;
 
 pub(super) struct WorldPins {
     in_game: Entity<InGame>,
@@ -65,6 +68,9 @@ pub(super) struct WorldPins {
     aim: Option<Task<()>>,
     // This canvas draws no marks.
     markless: bool,
+    // The live game's, learned while pins stand.
+    menu: Menu,
+    in_menu: bool,
 }
 
 /// The map's, while they are wanted.
@@ -171,11 +177,16 @@ impl WorldPins {
             wheel: None,
             aim: None,
             markless: false,
+            menu: Menu::default(),
+            in_menu: false,
         }
     }
 
     /// Takes up the live map's pins, or lets go of them.
     fn settle(&mut self, cx: &mut Context<Self>) {
+        if self.runs.read(cx).live_game().is_none() {
+            self.menu = Menu::default();
+        }
         let on = self.settings.read(cx).prefs().world.on && !self.markless && self.in_game.read(cx).opens_world(cx);
         self.maps.update(cx, |maps, cx| maps.set_standing(on, cx));
         let wanted = self.live.read(cx).placing(cx).filter(|_| on);
@@ -187,6 +198,7 @@ impl WorldPins {
             scene.clear();
         }
         self.cancel_edit(cx);
+        self.in_menu = self.menu.add(None);
         self.pins = wanted.and_then(|(frame, tracker)| self.open(frame, tracker, cx));
         if self.pins.is_none() {
             self.end_aim(cx);
@@ -203,11 +215,42 @@ impl WorldPins {
             eye.update(cx, |eye, cx| eye.lease(EVERY, None, true, cx)),
         ];
         let ticks = cx.spawn(async move |pins, cx| {
-            while pins.update(cx, |pins, cx| pins.show(cx)).is_ok() {
-                cx.background_executor().timer(EVERY).await;
+            for time in 0.. {
+                let shown = pins.update(cx, |pins, cx| {
+                    if pins.watch(cx) || time % TIMES == 0 {
+                        pins.show(cx);
+                    }
+                });
+                if shown.is_err() {
+                    break;
+                }
+                cx.background_executor().timer(Menu::INTERVAL).await;
             }
         });
         Some(Pins { frame, tracker, painter: None, _leases: leases, _ticks: ticks })
+    }
+
+    /// Whether a menu of the game came or went.
+    fn watch(&mut self, cx: &App) -> bool {
+        let seen = self.seen(cx);
+        let in_menu = self.menu.add(seen);
+        if mem::replace(&mut self.in_menu, in_menu) == in_menu {
+            return false;
+        }
+        log::debug!("pins in the game: in a menu: {in_menu}, its cursor shows: {:?}", seen.map(|seen| seen.shown));
+        if let Some(scene) = self.in_game.read(cx).scene().filter(|_| in_menu) {
+            scene.clear();
+        }
+        true
+    }
+
+    /// While the mouse is the game's, and nobody is at work on a pin.
+    fn seen(&self, cx: &App) -> Option<Seen> {
+        let (layer, idle) = (self.layer.read(cx), self.wheel.is_none() && self.edit.is_none() && self.aim.is_none());
+        let watched = self.settings.read(cx).prefs().world.hide_in_menus && idle && layer.in_front() && !layer.is_over();
+        let Projection { camera, focal, .. } = self.in_game.read(cx).scene().filter(|_| watched)?.projection(None)?;
+        let Cursor { x, shown } = foreground::cursor()?;
+        Some(Seen { camera, focal, cursor: x, shown })
     }
 
     fn show(&mut self, cx: &mut Context<Self>) {

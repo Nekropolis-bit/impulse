@@ -107,7 +107,7 @@ impl WorldPins {
     fn ready(&mut self, settings: Settings, cx: &App) -> Option<bool> {
         let (Pins { painter, .. }, in_game) = (self.pins.as_mut()?, self.in_game.read(cx));
         let scene = in_game.scene()?;
-        if in_game.veiled() {
+        if self.in_menu || in_game.veiled() {
             // A shot hides the marks for a moment: an edit waits for them.
             self.focus = None;
             return Some(false);

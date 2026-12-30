@@ -1114,6 +1114,8 @@ world-style-diamond = Ромб
 # world-grouping-help = Pins in one direction become one with a count. The ones you aim at spread apart either way.
 # world-walls = Fade behind walls
 # world-walls-help = Pins behind a wall or a hill are faint. The tracked pin and the one you aim at stay bright.
+# world-menus = Hide in menus
+# world-menus-help = Pins go away while the game shows its cursor, or while the mouse does not turn the camera.
 world-density = Сколько показывать
 # outdated, English now: Set the radius, pin limit and labels together. Adjust any of them below for a custom mix.
 world-density-help = Задайте радиус, число точек и подписи одним нажатием. Ниже можно настроить их по отдельности.
