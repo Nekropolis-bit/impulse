@@ -5,6 +5,8 @@ use model::{
     mouse::{MBUTTON, RBUTTON, WHEEL_DOWN, WHEEL_UP},
 };
 
+use self::Group::{Aiming, Always, Editing, Focus, Wheel};
+
 const CTRL_SHIFT: Modifiers = Modifiers { control: true, shift: true, alt: false, win: false };
 const NONE: Modifiers = Modifiers { control: false, shift: false, alt: false, win: false };
 const RIGHT_SHIFT: u8 = 0xA1;
@@ -52,98 +54,129 @@ pub enum Global {
     PinDelete,
 }
 
-impl Global {
-    pub const ALL: [Global; 29] = [
-        Self::Overlay,
-        Self::Minimap,
-        Self::ZoomIn,
-        Self::ZoomOut,
-        Self::Pins,
-        Self::PinHere,
-        Self::PinShot,
-        Self::PinThere,
-        Self::PinPut,
-        Self::MarkNearby,
-        Self::ShowNearby,
-        Self::TeleportNearby,
-        Self::TeleportBack,
-        Self::TrackNext,
-        Self::PinFound,
-        Self::PinTrack,
-        Self::PinTravel,
-        Self::PinEdit,
-        Self::PinWheel,
-        Self::PinLeft,
-        Self::PinRight,
-        Self::PinUp,
-        Self::PinDown,
-        Self::PinFar,
-        Self::PinNear,
-        Self::PinFast,
-        Self::PinSave,
-        Self::PinCancel,
-        Self::PinDelete,
-    ];
+/// When an action's key acts, and which keys it takes.
+#[derive(Clone, Copy)]
+enum Group {
+    /// A chord, at any time.
+    Always,
+    /// As `Always`, but it does nothing with no pin aimed at.
+    Focus,
+    /// Any key, while a place for a pin is looked for.
+    Aiming,
+    /// Any key that can be held, while the wheel may open.
+    Wheel,
+    /// A plain key, while a pin is edited.
+    Editing,
+}
 
-    pub const FOCUS: [Self; 4] = [Self::PinFound, Self::PinTrack, Self::PinTravel, Self::PinEdit];
-    pub const EDIT: [Self; 10] = [
-        Self::PinLeft,
-        Self::PinRight,
-        Self::PinUp,
-        Self::PinDown,
-        Self::PinFar,
-        Self::PinNear,
-        Self::PinFast,
-        Self::PinSave,
-        Self::PinCancel,
-        Self::PinDelete,
-    ];
+struct Row {
+    action: Global,
+    name: &'static str,
+    key: Option<Key>,
+    group: Group,
+    required: bool,
+}
+
+const fn row(action: Global, name: &'static str, key: Option<Key>, group: Group) -> Row {
+    Row { action, name, key, group, required: false }
+}
+
+impl Row {
+    /// It never goes without a key.
+    const fn required(self) -> Self {
+        Self { required: true, ..self }
+    }
+}
+
+const fn chord(vk: u8) -> Option<Key> {
+    Some(Key::new(CTRL_SHIFT, vk))
+}
+
+const fn lone(vk: u8) -> Option<Key> {
+    Some(Key::new(NONE, vk))
+}
+
+/// All there is to an action, in the enum's order.
+const ROWS: &[Row] = &[
+    row(Global::Overlay, "overlay", chord(b'O'), Always).required(),
+    row(Global::Minimap, "minimap", chord(b'M'), Always),
+    row(Global::ZoomIn, "zoom-in", chord(0xBB), Always),
+    row(Global::ZoomOut, "zoom-out", chord(0xBD), Always),
+    row(Global::Pins, "pins", None, Always),
+    row(Global::PinHere, "pin-here", chord(b'P'), Always),
+    row(Global::PinShot, "pin-shot", chord(b'S'), Always),
+    row(Global::PinThere, "pin-there", chord(b'X'), Always),
+    row(Global::PinPut, "pin-put", lone(RBUTTON), Aiming).required(),
+    row(Global::MarkNearby, "mark-nearby", chord(b'F'), Always),
+    row(Global::ShowNearby, "show-nearby", chord(b'N'), Always),
+    row(Global::TeleportNearby, "teleport-nearby", chord(b'T'), Always),
+    row(Global::TeleportBack, "teleport-back", chord(b'B'), Always),
+    row(Global::TrackNext, "track-next", chord(b'R'), Always),
+    row(Global::PinFound, "pin-found", chord(b'G'), Focus),
+    row(Global::PinTrack, "pin-track", chord(b'K'), Focus),
+    row(Global::PinTravel, "pin-travel", chord(b'J'), Focus),
+    row(Global::PinEdit, "pin-edit", chord(b'E'), Focus),
+    row(Global::PinWheel, "pin-wheel", lone(MBUTTON), Wheel),
+    row(Global::PinLeft, "pin-left", lone(0x25), Editing),
+    row(Global::PinRight, "pin-right", lone(0x27), Editing),
+    row(Global::PinUp, "pin-up", lone(0x26), Editing),
+    row(Global::PinDown, "pin-down", lone(0x28), Editing),
+    row(Global::PinFar, "pin-far", lone(0x21), Editing),
+    row(Global::PinNear, "pin-near", lone(0x22), Editing),
+    row(Global::PinFast, "pin-fast", lone(0xA0), Editing),
+    row(Global::PinSave, "pin-save", lone(0x0D), Editing),
+    row(Global::PinCancel, "pin-cancel", lone(0x1B), Editing).required(),
+    row(Global::PinDelete, "pin-delete", lone(0x2E), Editing),
+];
+
+/// The actions of `group`; one more or fewer than `N` does not compile.
+const fn of<const N: usize>(group: Group) -> [Global; N] {
+    let mut found = [Global::Overlay; N];
+    let (mut at, mut count) = (0, 0);
+    while at < ROWS.len() {
+        if ROWS[at].group as u8 == group as u8 {
+            found[count] = ROWS[at].action;
+            count += 1;
+        }
+        at += 1;
+    }
+    assert!(count == N);
+    found
+}
+
+impl Global {
+    pub const ALL: [Self; ROWS.len()] = {
+        let mut all = [Self::Overlay; ROWS.len()];
+        let mut at = 0;
+        while at < ROWS.len() {
+            all[at] = ROWS[at].action;
+            assert!(all[at] as usize == at, "`ROWS` keeps the enum's order: `row` finds an action's by it");
+            at += 1;
+        }
+        all
+    };
+    pub const FOCUS: [Self; 4] = of(Focus);
+    pub const EDIT: [Self; 10] = of(Editing);
+
+    const fn row(self) -> &'static Row {
+        &ROWS[self as usize]
+    }
 
     /// `None`: bound only by who wants it.
     pub const fn default_key(self) -> Option<Key> {
-        let letter = match self {
-            Self::Overlay => b'O',
-            Self::Minimap => b'M',
-            Self::ZoomIn => 0xBB,
-            Self::ZoomOut => 0xBD,
-            Self::Pins => return None,
-            Self::PinHere => b'P',
-            Self::PinShot => b'S',
-            Self::PinThere => b'X',
-            Self::PinPut => return Some(Key::new(NONE, RBUTTON)),
-            Self::MarkNearby => b'F',
-            Self::ShowNearby => b'N',
-            Self::TeleportNearby => b'T',
-            Self::TeleportBack => b'B',
-            Self::TrackNext => b'R',
-            Self::PinFound => b'G',
-            Self::PinTrack => b'K',
-            Self::PinTravel => b'J',
-            Self::PinEdit => b'E',
-            Self::PinWheel => return Some(Key::new(NONE, MBUTTON)),
-            Self::PinLeft => return Some(Key::new(NONE, 0x25)),
-            Self::PinRight => return Some(Key::new(NONE, 0x27)),
-            Self::PinUp => return Some(Key::new(NONE, 0x26)),
-            Self::PinDown => return Some(Key::new(NONE, 0x28)),
-            Self::PinFar => return Some(Key::new(NONE, 0x21)),
-            Self::PinNear => return Some(Key::new(NONE, 0x22)),
-            Self::PinFast => return Some(Key::new(NONE, 0xA0)),
-            Self::PinSave => return Some(Key::new(NONE, 0x0D)),
-            Self::PinCancel => return Some(Key::new(NONE, 0x1B)),
-            Self::PinDelete => return Some(Key::new(NONE, 0x2E)),
-        };
-        Some(Key::new(CTRL_SHIFT, letter))
+        self.row().key
     }
 
     pub fn required(self) -> bool {
-        matches!(self, Self::Overlay | Self::PinPut | Self::PinCancel)
+        self.row().required
     }
 
     pub fn active(self, now: Pinning) -> bool {
-        match self {
-            Self::PinPut => now.aiming,
-            Self::PinWheel => now.wheel,
-            _ => now.editing || !Self::EDIT.contains(&self),
+        match self.row().group {
+            Always | Focus => true,
+            Aiming => now.aiming,
+            Wheel => now.wheel,
+            Editing => now.editing,
         }
     }
 
@@ -157,53 +190,30 @@ impl Global {
         let vks: Vec<_> = vks.into_iter().collect();
         // Faster's is a modifier alone, which no chosen key may be.
         let default = self.default_key().filter(|key| key.vks().eq(vks.iter().copied()));
-        if default.is_some() {
-            default
-        } else if self == Self::PinPut {
-            Key::any(vks)
-        } else if self == Self::PinWheel {
+        default.or_else(|| match self.row().group {
+            Always | Focus => Key::from_vks(vks),
+            Aiming => Key::any(vks),
             // A notch cannot be held.
-            Key::any(vks).filter(|key| !matches!(key.button(), Some(WHEEL_UP | WHEEL_DOWN)))
-        } else if Self::EDIT.contains(&self) {
+            Wheel => Key::any(vks).filter(|key| !matches!(key.button(), Some(WHEEL_UP | WHEEL_DOWN))),
             // Plain keys work with the speed modifier. Raw mouse buttons can leak into the game.
-            Key::any(vks).filter(|key| key.button().is_none() && key.vks().count() == 1)
-        } else {
-            Key::from_vks(vks)
-        }
+            Editing => Key::any(vks).filter(|key| key.button().is_none() && key.vks().count() == 1),
+        })
     }
 
     /// Its name in the files, kept across builds.
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Overlay => "overlay",
-            Self::Minimap => "minimap",
-            Self::ZoomIn => "zoom-in",
-            Self::ZoomOut => "zoom-out",
-            Self::Pins => "pins",
-            Self::PinHere => "pin-here",
-            Self::PinShot => "pin-shot",
-            Self::PinThere => "pin-there",
-            Self::PinPut => "pin-put",
-            Self::MarkNearby => "mark-nearby",
-            Self::ShowNearby => "show-nearby",
-            Self::TeleportNearby => "teleport-nearby",
-            Self::TeleportBack => "teleport-back",
-            Self::TrackNext => "track-next",
-            Self::PinFound => "pin-found",
-            Self::PinTrack => "pin-track",
-            Self::PinTravel => "pin-travel",
-            Self::PinEdit => "pin-edit",
-            Self::PinWheel => "pin-wheel",
-            Self::PinLeft => "pin-left",
-            Self::PinRight => "pin-right",
-            Self::PinUp => "pin-up",
-            Self::PinDown => "pin-down",
-            Self::PinFar => "pin-far",
-            Self::PinNear => "pin-near",
-            Self::PinFast => "pin-fast",
-            Self::PinSave => "pin-save",
-            Self::PinCancel => "pin-cancel",
-            Self::PinDelete => "pin-delete",
-        }
+        self.row().name
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn each_action_is_kept_under_a_name_of_its_own() {
+        assert_eq!(Global::ALL.map(Global::name).into_iter().collect::<HashSet<_>>().len(), Global::ALL.len());
     }
 }
