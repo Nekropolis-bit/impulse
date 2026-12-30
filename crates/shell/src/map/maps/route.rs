@@ -113,14 +113,22 @@ impl Maps {
         }
     }
 
-    /// The board that has `map` ready: the big one first, whose state of it is written, then the live one.
+    /// Prefer the writer, but the same map on another game's page may have a different frame.
     fn holder(&self, map: &Ref, cx: &gpui_kit::App) -> Option<Entity<Board>> {
-        [&self.board, &self.live_map.read(cx).board].into_iter().find(|board| board.read(cx).ready_for(map)).cloned()
+        let game = self.runs.read(cx).live_game()?;
+        [&self.board, &self.live_map.read(cx).board]
+            .into_iter()
+            .find(|board| {
+                let board = board.read(cx);
+                board.game() == Some(game) && board.ready_for(map)
+            })
+            .cloned()
     }
 
     /// Where the player is now on `board`'s map, while a board or the pins in the game go by it.
     fn player(&self, board: &Board, cx: &gpui_kit::App) -> Option<[f64; 3]> {
-        let (map, (_, run)) = (board.map.ready()?, self.runs.read(cx).live_run()?);
+        let (game, run) = self.runs.read(cx).live_run()?;
+        let map = board.map.ready().filter(|_| board.game() == Some(game))?;
         let tracker = run.tracker(map)?.read(cx);
         tracker.on(map.frame.as_ref()?).filter(|_| tracker.wanted()).map(|fix| fix.position)
     }
