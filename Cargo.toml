@@ -97,7 +97,6 @@ tempfile = "3"
 ts-rs = "12"
 tao = "0.37.2"
 tokio = "1"
-tiny-skia = { version = "0.12", default-features = false }
 ttf-parser = "0.25"
 unic-langid = "0.9"
 ureq = "3.5.2"
