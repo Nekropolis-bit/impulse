@@ -56,6 +56,8 @@ pub enum BoardEvent {
     Turned,
     /// `map`, one of the user's with no place in the game yet, was shown while the camera is where it is.
     Begun { map: Ref, camera: Camera },
+    /// The camera was told again, or lost, while the map has no place in the game.
+    Sighted,
     /// The user says that on `map` the player, where the camera is, stands `at` this point.
     Stood { map: Ref, camera: Camera, at: Point },
     /// What shows changed: filters, layers, the search, found pins.

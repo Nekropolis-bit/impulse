@@ -1,15 +1,16 @@
 //! The map tabs between the two sidebar switches.
 
-use client::map::screen::Side;
-use gpui_kit::{Context, IntoElement, component::h_flex, prelude::*, px};
+use client::map::{own::OwnMaps, screen::Side};
+use gpui_kit::{App, Context, Div, IntoElement, MouseButton, Stateful, Window, component::h_flex, prelude::*, px};
 use model::MapOffer;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Edge, Press, Size, Variant, WithTip, bar, button, icon, icon_button, text, toggle},
+    widgets::{Edge, Press, Size, Variant, WithTip, bar, button, icon, icon_button, text, tip, toggle},
 };
 
 use super::{
     MapEvent, MapView,
+    own::{add_map, edit_map},
     panel::{linkable, linked, unlink},
 };
 use crate::ui::{assets::Icon, key, text::t};
@@ -20,13 +21,15 @@ impl MapView {
         let maps = self.maps.read(cx);
         let chosen = maps.chosen();
         let tab = |(index, offer): (usize, &MapOffer)| {
-            toggle(("map-tab", index), offer.name.clone(), index == chosen, Size::Sm, cx)
-                .on_press(cx.listener(move |view, _, _, cx| view.maps.update(cx, |maps, cx| maps.pick(index, cx))))
+            let tab = toggle(("map-tab", index), offer.name.clone(), index == chosen, Size::Sm, cx)
+                .on_press(cx.listener(move |view, _, _, cx| view.maps.update(cx, |maps, cx| maps.pick(index, cx))));
+            if OwnMaps::holds(&offer.id) { self.own_tab(tab, offer, cx).into_any_element() } else { tab.into_any_element() }
         };
-        let add = t(cx, key::MAP_OWN_ADD);
-        let add = icon_button("map-own-add", add, icon(Icon::Plus.path(), 12., tk.color.text_3), 26., cx)
-            .tipped()
-            .on_press(cx.listener(|view, _, _, cx| view.maps.update(cx, |maps, cx| maps.create_own(cx))));
+        let add = icon_button("map-own-add", t(cx, key::MAP_OWN_ADD), icon(Icon::Plus.path(), 12., tk.color.text_3), 26., cx);
+        let view = cx.weak_entity();
+        // From the button the map's keys do not reach it.
+        let made = move |window: &mut Window, cx: &mut App| _ = view.update(cx, |view, cx| view.take_focus(window, cx));
+        let add = add_map(add, &self.maps, made, cx).tipped();
         let tabs = h_flex()
             .id("map-tabs")
             .flex_1()
@@ -75,5 +78,29 @@ impl MapView {
         let close = icon_button("map-close", t(cx, key::CLOSE), icon(Icon::Close.path(), 12., tk.color.text_3), 32., cx)
             .on_press(cx.listener(|_, _, _, cx| cx.emit(MapEvent::Close)));
         bar.children(link).children(unlink).child(pins).child(close)
+    }
+
+    /// The tab of a map of the user's own: a right press edits it.
+    fn own_tab(&self, tab: Stateful<Div>, offer: &MapOffer, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let (pressed, closed, view) = (offer.id.clone(), offer.id.clone(), cx.weak_entity());
+        let tab = tab.on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |view, _, _, cx| {
+                view.edited = Some(pressed.clone());
+                cx.notify();
+            }),
+        );
+        edit_map(tab, offer.clone(), &self.maps, cx)
+            .open(self.edited.as_ref() == Some(&offer.id))
+            // The left press asks to open it too, and is the tab's.
+            .on_open_change(move |open, _, cx| {
+                _ = view.update(cx, |view, cx| {
+                    if !open && view.edited.as_ref() == Some(&closed) {
+                        view.edited = None;
+                        cx.notify();
+                    }
+                });
+            })
+            .tip(tip(t(cx, key::MAP_OWN_EDIT)))
     }
 }

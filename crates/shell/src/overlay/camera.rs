@@ -195,6 +195,7 @@ impl GameCamera {
         }
         let playing = session.playing(cx);
         self.cameras.edit(&session.game, |camera| camera.paths = Default::default());
+        self.unavailable = false;
         self.stop(cx);
         if playing {
             self.start(true, cx);
@@ -203,11 +204,11 @@ impl GameCamera {
     }
 
     fn sync_activation(&mut self, cx: &mut Context<Self>) {
-        let available = !self.unavailable && self.in_game.read(cx).opens_world(cx);
+        let available = self.in_game.read(cx).opens_world(cx);
         let Some((game, run)) = self.runs.read(cx).live_run().filter(|_| available) else {
             self.stop(cx);
             self.session = None;
-            return;
+            return self.runs.update(cx, |runs, cx| runs.set_fitted(false, cx));
         };
         // Changing trainers rewires the trackers, not the camera search or the orbit samples.
         if let Some(session) = self.session.as_mut().filter(|session| session.run.eye == run.eye) {
@@ -240,7 +241,7 @@ impl GameCamera {
         }
         let wanted = session.wanted(cx);
         match self.status() {
-            None if wanted && session.playing(cx) => self.start(false, cx),
+            None if wanted && !self.unavailable && session.playing(cx) => self.start(false, cx),
             // A found camera is cheap to follow and a later map needs it at once.
             Some(Status::Found) => {}
             Some(_) if !wanted || session.trainer_tracker(cx).is_some_and(Tracker::lost) => self.stop(cx),
@@ -280,7 +281,7 @@ impl GameCamera {
             Err(failure) => {
                 self.unavailable = true;
                 log::warn!("the game's camera is not looked for: {failure}");
-                return self.sync_activation(cx);
+                return cx.notify();
             }
         };
         log::debug!("the game's camera is looked for, by {} ways known", paths.len());
@@ -293,7 +294,7 @@ impl GameCamera {
             camera
                 .update(cx, |camera, cx| {
                     camera.unavailable = true;
-                    camera.sync_activation(cx);
+                    camera.stop(cx);
                 })
                 .ok();
         });

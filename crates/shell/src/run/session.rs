@@ -102,7 +102,7 @@ impl Runs {
 
     /// Whether the camera tells the player's place in the trainer's coordinates (`MapRun::fitted`).
     pub fn set_fitted(&mut self, on: bool, cx: &mut Context<Self>) {
-        let Some(game) = &mut self.playing else { return };
+        let Some(game) = self.playing.as_mut().filter(|game| game.fitted.is_some() != on) else { return };
         game.fitted = on.then(|| cx.new(|_| Tracker::eye()));
         cx.emit(RunEvent::Located);
         cx.notify();

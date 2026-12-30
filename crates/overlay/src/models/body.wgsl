@@ -34,6 +34,8 @@ const PART = 3u;
 const RING = 1u;
 const BEAM = 2u;
 const QUIET = 4u;
+// How much of a quiet one shows: dim alone, black glass still catches the eye.
+const FAINT = .35;
 
 const NONE = 0.;
 const ROUND = 1.;
@@ -92,7 +94,7 @@ fn vertex(mark: Mark, @builtin(vertex_index) id: u32) -> Corner {
     made.part = bits & PART;
     made.colour = vec4f(mark.own.rgb, 1.);
     made.icon = mark.sprite;
-    made.state = vec2f(select(0., 1., quiet), mark.place.w);
+    made.state = vec2f(select(0., 1., quiet), mark.place.w * select(1., FAINT, quiet));
     if made.part == RING {
         let flat_ = (corner * 2. - 1.) * 1.2;
         made.position = clip(at.xyz + (side * flat_.x + front * flat_.y + up * .05) * size);

@@ -176,7 +176,8 @@ impl Global {
             Always | Focus => true,
             Aiming => now.aiming,
             Wheel => now.wheel,
-            Editing => now.editing,
+            // The ring takes the pin that is moved: only Cancel is left of its keys.
+            Editing => now.editing && (!now.aiming || self == Self::PinCancel),
         }
     }
 

@@ -17,7 +17,7 @@ use tweak_ui::{
     widgets::{Press, Size, Variant, brackets, button, control, icon, icon_button, panel, panel_inner_radius, rounded_grid, text},
 };
 
-use super::{MapView, Maps};
+use super::{MapView, Maps, own::add_map};
 use crate::{
     library::Library,
     ui::{assets::Icon, key, text::t},
@@ -89,11 +89,8 @@ fn preview(offer: &MapOffer, view: &Entity<MapView>, cx: &App) -> impl IntoEleme
 
 /// In the place of a map while the game has none: the way to one of the user's own, then `opened` runs.
 pub fn unmapped(maps: &Entity<Maps>, opened: impl Fn(&mut Window, &mut App) + 'static, cx: &App) -> Div {
-    let (tk, maps) = (tokens(cx), maps.clone());
-    let add = button("map-own", t(cx, key::MAP_OWN_ADD), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(move |_, window, cx| {
-        maps.update(cx, |maps, cx| maps.create_own(cx));
-        opened(window, cx);
-    });
+    let tk = tokens(cx);
+    let add = button("map-own", t(cx, key::MAP_OWN_ADD), Variant::Outline, Role::Neutral, Size::Sm, cx);
     v_flex()
         .p(tk.u(4.))
         .gap(tk.u(3.5))
@@ -101,7 +98,7 @@ pub fn unmapped(maps: &Entity<Maps>, opened: impl Fn(&mut Window, &mut App) + 's
         .justify_center()
         .text_center()
         .child(text(Text::Label, t(cx, key::MAP_NONE), cx).text_color(tk.color.text_4))
-        .child(add)
+        .child(add_map(add, maps, opened, cx))
 }
 
 fn unlinked(view: &Entity<MapView>, maps: &Entity<Maps>, library: &Entity<Library>, game: &Arc<Game>, cx: &App) -> Div {

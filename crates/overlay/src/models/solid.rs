@@ -27,7 +27,12 @@ pub struct Solid {
 
 /// Made of a `Round`, a `Spike` or an `Arrow`. The default is none.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Form([[f32; 4]; 3]);
+pub struct Form {
+    /// As the shader reads it.
+    numbers: [[f32; 4]; 3],
+    /// How far it comes from the axis, and how high.
+    reach: [f32; 2],
+}
 
 /// Each pair is from and to, there and back within a beat.
 #[derive(Clone, Copy, Debug)]
@@ -94,40 +99,33 @@ impl Default for Motion {
 
 impl From<Round> for Form {
     fn from(Round { lies, radius, half, cut, hole, dish, band, icon }: Round) -> Self {
-        Self([[1., f32::from(u8::from(lies)), radius, half], [cut, hole, dish[0], dish[1]], [band[0], band[1], 0., icon]])
+        let numbers = [[1., f32::from(u8::from(lies)), radius, half], [cut, hole, dish[0], dish[1]], [band[0], band[1], 0., icon]];
+        Self { numbers, reach: if lies { [radius, half] } else { [radius.hypot(half), radius] } }
     }
 }
 
 impl From<Spike> for Form {
     fn from(Spike { half, tall }: Spike) -> Self {
-        Self([[2., tall, half[0], half[1]], [0.; 4], [0.; 4]])
+        Self { numbers: [[2., tall, half[0], half[1]], [0.; 4], [0.; 4]], reach: [half[0].hypot(half[1]), tall] }
     }
 }
 
 impl From<Arrow> for Form {
     fn from(Arrow { half, rise, thick, deep, cut }: Arrow) -> Self {
-        Self([[3., 0., half, rise], [thick, deep, cut, 0.], [0.; 4]])
+        Self { numbers: [[3., 0., half, rise], [thick, deep, cut, 0.], [0.; 4]], reach: [half.hypot(deep), rise + thick] }
     }
 }
 
 impl Solid {
-    /// How far it comes from the axis, and how high.
     fn reach(&self) -> [f32; 2] {
-        let [[kind, second, a, b], [thick, deep, ..], _] = self.form.0;
-        let [aside, up] = match kind {
-            1. if second > 0. => [a, b],
-            1. => [a.hypot(b), a],
-            2. => [a.hypot(b), second],
-            3. => [a.hypot(deep), b + thick],
-            _ => return [0.; 2],
-        };
+        let [aside, up] = self.form.reach;
         let [size, height] = [self.motion.size, self.motion.height].map(|[from, to]| from.max(to));
         [aside * size, height + up * size]
     }
 
     fn numbers(self) -> impl Iterator<Item = f32> {
         let Motion { swing, beat, height, size, light, sharp, anew } = self.motion;
-        self.form.0.into_iter().flatten().chain([swing, beat, height, size, light, [sharp, anew]].into_iter().flatten())
+        self.form.numbers.into_iter().flatten().chain([swing, beat, height, size, light, [sharp, anew]].into_iter().flatten())
     }
 }
 

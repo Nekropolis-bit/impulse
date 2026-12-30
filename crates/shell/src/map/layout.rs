@@ -5,7 +5,7 @@ use gpui_kit::{
 };
 use tweak_ui::{tokens, widgets::chrome};
 
-use super::{CARD_WIDTH, MARGIN, MapView, PINS_WIDTH, sidebar};
+use super::{BUTTON, CARD_WIDTH, CONTROLS, MARGIN, MapView, PINS_WIDTH, sidebar, tie::MARKER};
 
 impl MapView {
     pub(super) fn body(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -71,6 +71,9 @@ impl MapView {
     }
 
     fn canvas(&self) -> Div {
+        // The marker over ZOOM's plate, where FOLLOW ME stands once the map is tied.
+        let up = MARGIN + CONTROLS - BUTTON - (MARKER - BUTTON) / 2.;
+        let tie = StyleRefinement::default().absolute().left(px(MARGIN)).right(px(MARGIN)).bottom(px(up)).h(px(MARKER));
         let inset = StyleRefinement::default().absolute().top(px(MARGIN)).bottom(px(MARGIN)).left_0().right(px(MARGIN));
         div()
             .relative()
@@ -81,7 +84,7 @@ impl MapView {
             .child(self.download.clone().cached(inset))
             .child(self.reminder.clone().cached(StyleRefinement::default().absolute().top(px(MARGIN)).left(px(MARGIN))))
             .child(self.compare.clone().cached(StyleRefinement::default().absolute().top(px(MARGIN)).left_0().right_0()))
-            .child(self.tie.clone().cached(StyleRefinement::default().absolute().top(px(MARGIN)).left_0().right_0()))
+            .child(self.tie.clone().cached(tie))
             .child(self.card.clone().cached(StyleRefinement::default().absolute().top_0().left_0().size_full()))
     }
 }

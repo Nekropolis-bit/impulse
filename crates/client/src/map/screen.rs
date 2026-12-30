@@ -14,6 +14,8 @@ pub struct Screen {
     pins_open: bool,
     /// Lists go by the distance from the player.
     pub nearest: bool,
+    /// The user closed the word beside the marker that ties a map.
+    pub tie_known: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

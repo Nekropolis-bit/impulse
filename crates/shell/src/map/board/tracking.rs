@@ -15,6 +15,13 @@ impl Board {
         self.player.map(|fix| fix.position)
     }
 
+    /// The view should show where the player is on a map the user ties.
+    pub(in crate::map) fn bring_player(&self, cx: &mut Context<Self>) {
+        if let Some((camera, frame)) = self.ties(cx).zip(self.map.ready().and_then(|map| map.frame.as_ref())) {
+            cx.emit(BoardEvent::Bring { to: frame.to_map(camera.at.map(f64::from)), close: false });
+        }
+    }
+
     /// Where the player is, while the tracker places them now.
     pub fn fix(&self) -> Option<Fix> {
         self.player.filter(|_| self.fixed)
@@ -99,6 +106,11 @@ impl Board {
         self.map.ready().is_some_and(|map| map.finds_player() && map.frame.is_none())
     }
 
+    /// Only the user can say where on the map they stand.
+    pub fn asks_place(&self) -> bool {
+        self.map.ready().is_some_and(|map| map.untied() || map.tied_to.is_some() && map.frame.is_none())
+    }
+
     /// The game's camera, on a map the user ties to the game by it.
     pub fn ties(&self, cx: &App) -> Option<Camera> {
         self.map.ready()?.tied_to.as_ref()?;
@@ -116,7 +128,7 @@ impl Board {
     fn begin(&mut self, tracker: Entity<Tracker>, _: &Tracked, cx: &mut Context<Self>) {
         match (self.id.clone(), tracker.read(cx).camera()) {
             (Some(map), Some(camera)) if OwnMaps::holds(&map) => cx.emit(BoardEvent::Begun { map, camera }),
-            _ => cx.notify(),
+            _ => cx.emit(BoardEvent::Sighted),
         }
     }
 

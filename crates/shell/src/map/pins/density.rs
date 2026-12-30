@@ -9,7 +9,7 @@ use crate::ui::{
 };
 
 type Density = (u16, u8, Names);
-const PRESETS: [Density; 3] = [(50, 10, Names::Sights), (100, 30, Names::Near), (200, 50, Names::All)];
+const PRESETS: [Density; 3] = [(50, 10, Names::Sights), (200, 30, Names::All), (400, 50, Names::All)];
 const NAMES: [Names; 3] = [Names::Sights, Names::Near, Names::All];
 
 fn apply(world: &mut Settings, at: usize) {
@@ -41,12 +41,12 @@ impl Pins {
 
 #[test]
 fn presets_change_only_density_and_normal_restores_the_defaults() {
-    let custom = Settings { heightless: true, hold: false, ..Settings::default() };
+    let custom = Settings { heightless: true, hold: true, ..Settings::default() };
     let mut now = custom;
     for at in [0, 2, 1] {
         apply(&mut now, at);
         assert!(RADII.contains(&now.radius) && MAX_PINS.contains(&now.max_pins));
-        assert!(now.heightless && !now.hold);
+        assert!(now.heightless && now.hold);
     }
     assert_eq!(now, custom);
 }

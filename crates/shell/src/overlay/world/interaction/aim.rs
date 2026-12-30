@@ -50,12 +50,11 @@ fn put(pins: &mut WorldPins, ground: &Ground, at: [f32; 3], cx: &mut Context<Wor
         return false;
     }
     let Some(units) = Coordinates::resolve(&ground.frame, ground.places, game.camera.read(cx).fit()) else { return false };
-    // This answer can arrive seconds after the request. Check the current camera, not the last mark tick.
-    if let Some(camera) = game.in_game.read(cx).scene().and_then(|scene| scene.camera()) {
-        let distance = (0..3).map(|i| (at[i] - camera.at[i]).powi(2)).sum::<f32>().sqrt();
-        if !distance.is_finite() || distance > units.span(FARTHEST) {
-            return false;
-        }
+    // This answer can arrive seconds after the request, or after the camera is lost. Check the current one, not the last mark tick.
+    let Some(camera) = game.in_game.read(cx).scene().and_then(|scene| scene.camera()) else { return false };
+    let distance = (0..3).map(|i| (at[i] - camera.at[i]).powi(2)).sum::<f32>().sqrt();
+    if !distance.is_finite() || distance > units.span(FARTHEST) {
+        return false;
     }
     let position = units.to_map(at);
     match &mut pins.interaction.mode {

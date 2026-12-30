@@ -13,6 +13,7 @@ mod maps;
 pub(crate) mod markers;
 mod minimap;
 mod more;
+mod own;
 mod packs;
 mod panel;
 mod pictures;
@@ -60,7 +61,7 @@ use card::Card;
 pub use keys::bind_keys;
 use keys::{CONTEXT, CloseMap, FindPlace, NextMedia, PreviousMedia, TogglePins, ToggleSidebar};
 pub use live::{Face, Ground, LiveMap, Nearby, Picture, Standing, Tracking, Walked};
-pub use maps::{Maps, MapsEvent, Went};
+pub use maps::{FAR, Maps, MapsEvent, TieStep, Went};
 pub use minimap::Minimap;
 use more::More;
 use packs::CompareBar;
@@ -71,7 +72,8 @@ pub use pins::{PinControls, PinSlots, Works};
 use screen::MapScreen;
 use sidebar::Sidebar;
 use stage::Stage;
-use tie::TieBar;
+use tie::Tie;
+pub use tie::walked;
 pub use titles::TitlePicker;
 use views::Reminder;
 pub use words::reading;
@@ -108,13 +110,15 @@ pub struct MapView {
     card: Entity<Card>,
     reminder: Entity<Reminder>,
     compare: Entity<CompareBar>,
-    tie: Entity<TieBar>,
+    tie: Entity<Tie>,
     more: Entity<More>,
     linker: Entity<TitlePicker>,
     side: Side,
     side_over: bool,
     reveal_card: bool,
     pins: Entity<Pins>,
+    // The map of the user's own whose name is open under its tab.
+    edited: Option<Ref>,
     // What was pressed to open it.
     from: Option<Bounds<Pixels>>,
     // In a dock, whose frame closes it.
@@ -151,9 +155,10 @@ impl MapView {
         let focus = cx.focus_handle();
         let PinControls { caps, settings, trainers, hotkeys } = pins;
         let pins = cx.new(|cx| Pins::new(&board, settings, trainers, hotkeys, window, cx));
-        let more = cx.new(|cx| More::new(maps.clone(), caps, focus.clone(), window, cx));
+        let tie = cx.new(|cx| Tie::new(maps.clone(), focus.clone(), cx));
+        let more = cx.new(|cx| More::new(maps.clone(), tie.clone(), caps, focus.clone(), window, cx));
         cx.subscribe(&more, |_, _, event: &MapEvent, cx| cx.emit(event.clone())).detach();
-        let stage = cx.new(|cx| Stage::new(board.clone(), Media::Tiles.dir(paths), more.clone(), beside, cx));
+        let stage = cx.new(|cx| Stage::new(board.clone(), Media::Tiles.dir(paths), more.clone(), tie.clone(), beside, cx));
         cx.subscribe(&stage, |_, _, event: &MapEvent, cx| cx.emit(event.clone())).detach();
         let download = cx.new(|cx| stage::DownloadView::new(stage.clone(), cx));
         let sidebar = cx.new(|cx| Sidebar::new(maps.clone(), window, cx));
@@ -161,7 +166,6 @@ impl MapView {
             .new(|cx| Card::new(board.clone(), maps.read(cx).pictures().clone(), Media::Videos.dir(paths), paths.map_media(), window, cx));
         let reminder = cx.new(|cx| Reminder::new(board.clone(), focus.clone(), cx));
         let compare = cx.new(|cx| CompareBar::new(board.clone(), focus.clone(), cx));
-        let tie = cx.new(|cx| TieBar::new(maps.clone(), focus.clone(), cx));
         let linker = cx.new(|cx| TitlePicker::new(maps.clone(), library.clone(), cx));
         // The camera lives with the stage.
         let camera = stage.downgrade();
@@ -191,6 +195,7 @@ impl MapView {
             side_over: false,
             reveal_card: false,
             pins,
+            edited: None,
             from: None,
             docked: false,
             visible: true,
@@ -254,12 +259,13 @@ impl MapView {
                 };
                 say(note, window, cx);
             }
-            MapsEvent::Tied => say(toast(t(cx, key::MAP_TIED)).description(t(cx, key::MAP_TIED_HINT)).role(Role::Success), window, cx),
             MapsEvent::PinWithShot
             | MapsEvent::Teleported { .. }
             | MapsEvent::Found(_)
             | MapsEvent::Pinned { .. }
             | MapsEvent::Unplaced
+            | MapsEvent::Tied
+            | MapsEvent::TieStep
             | MapsEvent::Edited => {}
         }
     }
@@ -355,10 +361,11 @@ impl MapView {
         if !self.maps.read(cx).is_open(cx) {
             return;
         }
-        self.up = None;
+        (self.up, self.edited) = (None, None);
         // First: what the card's fields hold goes to the map while it still shows.
         self.card.update(cx, |card, cx| card.close(window, cx));
         self.stage.update(cx, |stage, cx| stage.close(cx));
+        self.tie.update(cx, |tie, cx| tie.done(cx));
         self.maps.update(cx, |maps, cx| maps.close(cx));
         self.download.update(cx, |download, cx| download.clear(cx));
         self.sidebar.update(cx, |sidebar, cx| sidebar.close_popover(window, cx));

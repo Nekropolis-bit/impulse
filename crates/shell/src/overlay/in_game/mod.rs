@@ -176,15 +176,10 @@ impl InGame {
         self.mode == OverlayMode::Off
     }
 
-    /// Over the live game by choice.
-    pub(super) fn over(&self) -> bool {
-        self.mode == OverlayMode::Over
-    }
-
-    /// The live game's own from now on.
-    pub(super) fn turn(&self, mode: OverlayMode, cx: &mut Context<Self>) {
+    /// OFF for the live game from now on.
+    pub(super) fn turn_off(&self, cx: &mut Context<Self>) {
         if let Some(game) = self.runs.read(cx).live_game().cloned() {
-            self.trainers.update(cx, |trainers, cx| trainers.set_overlay(&game, Some(mode), cx));
+            self.trainers.update(cx, |trainers, cx| trainers.set_overlay(&game, Some(OverlayMode::Off), cx));
         }
     }
 
@@ -275,7 +270,6 @@ impl InGame {
         // Whoever has marks in it shows them again.
         if let Some(scene) = &self.scene {
             scene.clear();
-            scene.aim(None);
         }
         Some(Veiled(veil.clone()))
     }

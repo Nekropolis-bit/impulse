@@ -91,7 +91,7 @@ impl Images {
     pub fn world_marker(&mut self, marker: Marker, icon: GroupIcon, world: WorldMarker, scale: f32, cx: &App) -> Option<PlacedImage> {
         // One dot for all styles and icons.
         let (world, icon) = match world {
-            WorldMarker::Pin(_, Detail::Dot) => (WorldMarker::Pin(Style::default(), Detail::Dot), GroupIcon::Default),
+            WorldMarker::Pin(_, Detail::Dot) => (WorldMarker::Pin(Style::Round, Detail::Dot), GroupIcon::Default),
             _ => (world, icon),
         };
         let image = self.sprite(Blank { marker, scale: scale.to_bits(), palette: world::PALETTE, world: Some(world) }, icon, cx)?;

@@ -78,11 +78,6 @@ impl Atlas {
         std::mem::take(&mut self.changed).then(|| self.bgra.clone())
     }
 
-    /// `fresh` gave all of it.
-    pub fn given(&self) -> bool {
-        !self.changed
-    }
-
     fn put(&mut self, image: &RenderImage) -> Option<Part> {
         let (width, height) = (image.size(0).width.0 as u32, image.size(0).height.0 as u32);
         if self.at.0 + width + GAP > self.size.0 {

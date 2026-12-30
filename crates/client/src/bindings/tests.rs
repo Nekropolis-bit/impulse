@@ -117,6 +117,7 @@ fn editing_keys_are_temporary_and_clash_on_rebind() {
     for global in Global::EDIT {
         let now = Pinning { aiming: true, editing: false, wheel: true };
         assert!(!global.active(now) && global.active(Pinning { editing: true, ..Pinning::default() }));
+        assert_eq!(global.active(Pinning { editing: true, ..now }), global == Global::PinCancel);
     }
     assert!(!store.choose(&Target::Global(Global::PinCancel), Choice::Unbound));
     let left = Target::Global(Global::PinLeft);

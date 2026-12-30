@@ -103,9 +103,13 @@ mod tests {
 
     const ALONE: Pose = Pose { distance: 90., tracked: false, aimed: false, count: 1, parted: false };
 
+    fn plain() -> Settings {
+        Settings { radius: 100, style: Style::Round, solid: None, names: Names::Near, ..Settings::default() }
+    }
+
     #[test]
     fn far_pins_are_dots_unless_all_look_near_they_stand_for_more_or_are_sought() {
-        let settings = |radius| Settings { radius, ..Settings::default() };
+        let settings = |radius| Settings { radius, ..plain() };
         let alone = |distance, radius| Pose { distance, ..ALONE }.detail(&settings(radius));
         assert_eq!([20., 21., 60., 61.].map(|far| alone(far, 100)), [Detail::Full, Detail::Small, Detail::Small, Detail::Dot]);
         assert_eq!([30., 31.].map(|far| alone(far, 50)), [Detail::Small, Detail::Dot]);
@@ -124,11 +128,11 @@ mod tests {
 
     #[test]
     fn a_body_stands_near_and_under_the_tracked_pin() {
-        let settings = Settings { solid: Some(Solid::Medal), ..Settings::default() };
+        let settings = Settings { solid: Some(Solid::Medal), ..plain() };
         let near = Pose { distance: 60., ..ALONE };
         let poses = [near, Pose { parted: true, ..near }, ALONE, Pose { count: 2, ..ALONE }, Pose { tracked: true, ..ALONE }];
         assert_eq!(poses.map(|pose| pose.stands(&settings)), [true, true, false, false, true]);
-        assert!(ALONE.stands(&Settings { dynamic: false, ..settings }) && !near.stands(&Settings::default()));
+        assert!(ALONE.stands(&Settings { dynamic: false, ..settings }) && !near.stands(&plain()));
     }
 
     #[test]
@@ -138,7 +142,7 @@ mod tests {
 
     #[test]
     fn a_flag_with_a_name_is_small_far_away_and_never_a_dot() {
-        let flags = Settings { style: Style::Flag, names: Names::All, ..Settings::default() };
+        let flags = Settings { style: Style::Flag, names: Names::All, ..plain() };
         assert_eq!([12., 40., 90.].map(|distance| Pose { distance, ..ALONE }.detail(&flags)), [Detail::Full, Detail::Small, Detail::Small]);
         assert_eq!(ALONE.detail(&Settings { names: Names::Near, ..flags }), Detail::Dot);
     }
@@ -146,8 +150,7 @@ mod tests {
     #[test]
     fn near_names_only_add_near_single_pins() {
         let near = Pose { distance: 12., ..ALONE };
-        let named =
-            |pose: Pose| [Names::Sights, Names::Near, Names::All].map(|names| pose.has_label(&Settings { names, ..Settings::default() }));
+        let named = |pose: Pose| [Names::Sights, Names::Near, Names::All].map(|names| pose.has_label(&Settings { names, ..plain() }));
         assert_eq!(named(near), [false, true, true]);
         assert_eq!([named(Pose { count: 2, ..near }), named(ALONE)], [[false, false, true]; 2]);
         assert_eq!([named(Pose { tracked: true, ..ALONE }), named(Pose { aimed: true, ..ALONE })], [[true; 3]; 2]);
@@ -157,7 +160,7 @@ mod tests {
     fn of_a_row_only_the_pin_aimed_at_has_a_label_of_a_column_all() {
         let parted = Pose { parted: true, ..ALONE };
         let poses = [parted, Pose { tracked: true, ..parted }, Pose { aimed: true, ..parted }];
-        let labels = |style, names| poses.map(|pose| pose.has_label(&Settings { style, names, ..Settings::default() }));
+        let labels = |style, names| poses.map(|pose| pose.has_label(&Settings { style, names, ..plain() }));
         for names in [Names::Sights, Names::Near, Names::All] {
             assert_eq!([labels(Style::Round, names), labels(Style::Flag, names)], [[false, false, true], [true; 3]]);
         }
@@ -165,7 +168,7 @@ mod tests {
 
     #[test]
     fn a_brief_label_tells_a_name_only_of_the_pin_tracked_or_aimed_at() {
-        let brief = Settings { names: Names::All, brief: true, ..Settings::default() };
+        let brief = Settings { names: Names::All, brief: true, ..plain() };
         let named = |pose: Pose, now: &Settings| pose.label(now, 240, || ("Camp".into(), None)).unwrap().name.is_some();
         assert!(!named(ALONE, &brief) && named(ALONE, &Settings { brief: false, ..brief }));
         assert!(named(Pose { tracked: true, ..ALONE }, &brief) && named(Pose { aimed: true, ..ALONE }, &brief));

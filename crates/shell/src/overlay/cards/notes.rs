@@ -17,7 +17,7 @@ use tweak_ui::{
 use crate::{
     cheats::worded,
     hotkeys::key_text,
-    map::{Maps, MapsEvent, Went},
+    map::{FAR, Maps, MapsEvent, TieStep, Went, walked},
     overlay::{
         Layer, Playing,
         docks::{Docks, Spec},
@@ -35,6 +35,9 @@ use crate::{
 const MOD_SHOWS: Duration = Duration::from_secs(2);
 // Until the camera is found, or asked for again.
 const TURN_SHOWS: Duration = Duration::from_secs(20);
+
+// Metres: less is a step aside.
+const BACK: u32 = 10;
 
 /// PIN THERE's note, as long as it is on.
 const AIM: &str = "aim";
@@ -102,6 +105,8 @@ pub(in crate::overlay) struct Notes {
     layer: Entity<Layer>,
     maps: Entity<Maps>,
     settings: Entity<Settings>,
+    // Metres walked from the place told last, as many as were told.
+    walked: u32,
 }
 
 impl Notes {
@@ -138,7 +143,7 @@ impl Notes {
         .detach();
         cx.subscribe(maps, |notes, _, event: &MapsEvent, cx| notes.heard(event, cx)).detach();
         cx.subscribe(runs, |notes, runs, event: &RunEvent, cx| notes.changed(&runs, event, cx)).detach();
-        Self { rail, layer: layer.clone(), maps: maps.clone(), settings: settings.clone() }
+        Self { rail, layer: layer.clone(), maps: maps.clone(), settings: settings.clone(), walked: 0 }
     }
 
     pub fn rail(&self) -> &Entity<EdgeToasts> {
@@ -158,13 +163,35 @@ impl Notes {
 
     /// It is found: in the place of `look_around`.
     pub fn world_found(&mut self, cx: &mut Context<Self>) {
-        if self.maps.read(cx).tie_step(cx).is_some() {
-            let hotkey = Trail::Key(key_text(self.layer.read(cx).hotkey()));
-            let toast = edge_toast(t(cx, key::OVERLAY_WORLD_FOUND)).detail(t(cx, key::OVERLAY_WORLD_TIE));
-            return self.show(Kind::World, Kind::World.id(), toast.icon(Icon::Pin.path()).trail(hotkey), TURN_SHOWS, cx);
+        if !matches!(self.maps.read(cx).tie_step(cx), None | Some(TieStep::Offer)) {
+            return self.ask_place(key::OVERLAY_WORLD_FOUND, cx);
         }
         let toast = edge_toast(t(cx, Kind::World.title())).detail(t(cx, key::OVERLAY_WORLD_FOUND)).icon(Icon::Pin.path());
         self.push(Kind::World, toast, cx);
+    }
+
+    /// Only the user can say where on the map they stand.
+    fn ask_place(&mut self, title: Key, cx: &mut Context<Self>) {
+        let hotkey = Trail::Key(key_text(self.layer.read(cx).hotkey()));
+        let toast = edge_toast(t(cx, title)).detail(t(cx, key::OVERLAY_WORLD_TIE)).icon(Icon::Pin.path()).trail(hotkey);
+        self.show(Kind::World, Kind::World.id(), toast, TURN_SHOWS, cx);
+    }
+
+    /// How far the user is on the way to the next place, while they get further.
+    fn tie_step(&mut self, cx: &mut Context<Self>) {
+        match self.maps.read(cx).tie_step(cx) {
+            Some(TieStep::Walk(metres)) if metres > self.walked => {
+                self.walked = metres;
+                let toast = edge_value(t(cx, key::MAP_TIE_WALK), walked(metres, cx)).level(metres as f32 / FAR as f32);
+                self.push(Kind::World, toast, cx);
+            }
+            // Well back, or the place of another map: it counts anew.
+            Some(TieStep::Walk(metres)) if metres + BACK < self.walked => self.walked = metres,
+            Some(TieStep::Walk(_)) => {}
+            // A map opened that far off was asked for as the camera was found.
+            Some(TieStep::Again) if std::mem::take(&mut self.walked) > 0 => self.ask_place(key::OVERLAY_TIE_FAR, cx),
+            _ => self.walked = 0,
+        }
     }
 
     /// Nobody looks for it any more: `look_around` asks in vain.
@@ -212,6 +239,7 @@ impl Notes {
             MapsEvent::Found(found) => (Kind::Found, self::found(found.name.clone(), found.group.clone(), found.tally, cx)),
             MapsEvent::Pinned { map, shot } => (Kind::Pinned, pinned(map.clone(), shot.clone(), cx)),
             MapsEvent::Unplaced => return self.world_unfound(cx),
+            MapsEvent::TieStep => return self.tie_step(cx),
             MapsEvent::Retile | MapsEvent::PinWithShot | MapsEvent::Imported(_) | MapsEvent::Edited | MapsEvent::Tied => return,
         };
         self.push(kind, toast, cx);

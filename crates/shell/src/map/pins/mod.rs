@@ -10,7 +10,7 @@ use std::rc::Rc;
 use client::{
     bindings::Global,
     library::GameId,
-    map::world::{self, AIMS, BEHIND, SIZES},
+    map::world::{self, AIMS, BEHIND, BEHIND_WALLS, SIZES},
 };
 use gpui_kit::{
     AnyView, App, Context, Div, Entity, FocusHandle, Focusable, IntoElement, Render, SharedString, Window,
@@ -141,6 +141,11 @@ impl Pins {
         slider(key::WORLD_SIZE, key::WORLD_SIZE_HELP, &SIZES, now.size, percent(now.size, cx), set, cx)
     }
 
+    fn walls(&self, now: u8, cx: &App) -> Div {
+        let set = self.change(|world, share| world.behind_walls = share);
+        slider(key::WORLD_WALLS, key::WORLD_WALLS_HELP, &BEHIND_WALLS, now, percent(now, cx), set, cx)
+    }
+
     fn game(&self, on: bool, inside: bool, cx: &App) -> Div {
         let mut rows = group(cx).child(setting_row(eyebrow(t(cx, key::WORLD_GAME), cx), div(), cx));
         if let Some(game) = self.board.read(cx).game() {
@@ -178,10 +183,10 @@ impl Render for Pins {
         let on = h_flex().flex_none().gap(tokens(cx).u(2.)).child(self.shows.clone()).child(on);
         let mut top = group(cx).border_t_0().child(row(key::OVERLAY_WORLD, key::WORLD_PINS_HELP, on, cx));
         if now.on {
+            let shown = world::Settings { behind_walls: if inside { now.behind_walls } else { 100 }, ..now };
             // The looks first: a higher one moves nothing under the mouse.
             let smaller = |world: &mut world::Settings, on| world.dynamic = on;
             let groups = |world: &mut world::Settings, on| world.grouping = on;
-            let walls = |world: &mut world::Settings, on| world.walls = on;
             let menus = |world: &mut world::Settings, on| world.hide_in_menus = on;
             top = top
                 .child(self.styles(now, window, cx))
@@ -189,9 +194,9 @@ impl Render for Pins {
                 .child(self.size(now, cx))
                 .child(self.switch(key::WORLD_DYNAMIC, key::WORLD_DYNAMIC_HELP, now.dynamic, smaller, cx))
                 .child(self.switch(key::WORLD_GROUPING, key::WORLD_GROUPING_HELP, now.grouping, groups, cx))
-                .when(inside, |top| top.child(self.switch(key::WORLD_WALLS, key::WORLD_WALLS_HELP, now.walls, walls, cx)))
+                .when(inside, |top| top.child(self.walls(now.behind_walls, cx)))
                 .child(self.switch(key::WORLD_MENUS, key::WORLD_MENUS_HELP, now.hide_in_menus, menus, cx))
-                .child(self.preview(now, window, cx));
+                .child(self.preview(shown, window, cx));
         }
         // The return button must stay available with pins off.
         top = top.children(self.slots.as_ref().map(|slots| slots.look.clone()));

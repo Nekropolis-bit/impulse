@@ -54,7 +54,6 @@ impl Drawing {
         if self.painter.as_ref().is_none_or(|painter| !painter.serves(size, settings.share(), map, language)) {
             // No visible sprite may refer to a reused atlas slot.
             scene.clear();
-            scene.aim(None);
             self.painter = Some(Painter::new(size, settings.share(), map, cx));
             self.expanded_pin = None;
             return Display::Hidden;
@@ -115,7 +114,7 @@ impl Drawing {
             .map(|spot| {
                 let (pin, anchor) = (&pins[spot.pin].pin, &pins[spot.place]);
                 let aimed = Some(spot.pin) == focused;
-                let fades = settings.walls && !aimed && !pin.tracked() && !pin.level;
+                let fades = settings.fades() && !aimed && !pin.tracked() && !pin.level;
                 let slack = if fades { units.span(SLACK) } else { 0. };
                 Shown { pin, at: anchor.at, aimed, slack, spot, stands: anchor.projected.body.is_some() }
             })
@@ -124,8 +123,9 @@ impl Drawing {
         if let Some(bgra) = painter.atlas.fresh() {
             scene.atlas(painter.atlas.size, bgra);
         }
+        scene.dim(f32::from(settings.behind_walls) / 100.);
         scene.show(marks, body);
-        let ring = crosshair.filter(|_| interaction.aiming() && painter.atlas.given()).and_then(|at| {
+        let ring = crosshair.filter(|_| interaction.aiming()).and_then(|at| {
             let distance = player.map(|fix| [units.to_camera(fix.position), units.ground]);
             painter.aim(at, distance, units.span(FARTHEST))
         });

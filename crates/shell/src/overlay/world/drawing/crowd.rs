@@ -71,7 +71,18 @@ pub(super) fn arrange(pins: &[ProjectedPin], camera: [f32; 3], focal: f32, scale
     } else {
         spots.extend(rest.map(Spot::alone));
     }
+    share_models(pins, &mut spots);
     spots
+}
+
+/// A catalog gives several pins one place: one 3D model stands there, the tracked pin's before others.
+fn share_models(pins: &[ProjectedPin], spots: &mut [Spot]) {
+    let alone = |spot: &Spot| !spot.parted && pins[spot.place].projected.body.is_some();
+    let owners: Vec<_> = spots.iter().filter(|spot| alone(spot)).map(|spot| spot.place).collect();
+    for spot in spots.iter_mut().filter(|spot| !spot.parted) {
+        let same = owners.iter().copied().filter(|&owner| pins[owner].at == pins[spot.pin].at);
+        spot.place = same.min_by_key(|&owner| !pins[owner].pin.tracked()).unwrap_or(spot.pin);
+    }
 }
 
 fn shift(slot: usize, slots: usize, column: bool) -> [f32; 2] {
@@ -223,6 +234,23 @@ mod tests {
         pins[1].projected.body = pins[2].projected.body;
         pins[2].pin.marker.look = Look::Selected;
         assert_eq!(place(&pins), 2);
+    }
+
+    #[test]
+    fn pins_of_one_place_share_a_model_though_none_is_aimed_at() {
+        let mut pins = [pin(0., 10., false), pin(0., 10., true), pin(3., 10., false)];
+        let places = |pins: &[ProjectedPin]| {
+            [false, true].map(|grouping| layout(pins, grouping, None).iter().map(|spot| spot.place).collect::<Vec<_>>())
+        };
+        assert_eq!(places(&pins), [vec![0, 1, 2], vec![0, 1, 2]], "no model");
+        for pin in &mut pins {
+            pin.projected.body = Some(ProjectedBody { head: [500., 250.], tall: 50., half: 10. });
+        }
+        assert_eq!(places(&pins), [vec![0, 0, 2], vec![0, 0, 2]]);
+        pins[1].pin.marker.look = Look::Selected;
+        assert_eq!(places(&pins), [vec![1, 1, 2], vec![1, 1, 2]]);
+        pins[1].projected.body = None;
+        assert_eq!(places(&pins), [vec![0, 0, 2], vec![0, 0, 2]]);
     }
 
     #[test]

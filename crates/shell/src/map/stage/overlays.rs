@@ -20,7 +20,11 @@ use tweak_ui::{
     },
 };
 
-use super::{Stage, input::KEY_ZOOM, player::player_menu};
+use super::{
+    Stage,
+    input::{Grip, KEY_ZOOM},
+    player::player_menu,
+};
 use crate::{
     Load,
     map::{
@@ -58,10 +62,13 @@ pub(super) enum Menu {
 }
 
 impl Stage {
-    /// Escape: the corner's menu or THIS SPOT; false when neither was open. The focus goes to the map: where it was is
+    /// Escape: a drag, the corner's menu or THIS SPOT; false when there was none. The focus goes to the map: where it was is
     /// drawn no more.
     pub fn close_top(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.menu != Menu::Closed {
+        if self.drag.take().is_some_and(|drag| drag.moved || matches!(drag.grip, Grip::Told(_))) {
+            // What was on its way stays where it was.
+            cx.notify();
+        } else if self.menu != Menu::Closed {
             self.take_focus(window, cx);
             self.set_menu(Menu::Closed, cx);
         } else if self.shown.target.is_some() {
@@ -153,11 +160,14 @@ impl Stage {
         let more = self.more.as_ref()?;
         let tk = tokens(cx);
         let turned = self.turn.is_some() || self.camera.is_some_and(|camera| camera.angle() != 0.);
+        let asks = self.tie.as_ref().is_some_and(|tie| tie.read(cx).asks());
         let buttons = v_flex()
             .occlude()
             .gap(tk.u(2.))
             .children(map.filter(|_| turned).map(|_| self.north_plate(cx)))
-            .children(map.filter(|map| board.tracks(map)).map(|_| self.follow_plate(board, cx)))
+            // The marker that ties the map stands there.
+            .when(asks, |buttons| buttons.child(div().h(px(BUTTON))))
+            .children(map.filter(|map| board.tracks(map) && !asks).map(|_| self.follow_plate(board, cx)))
             .children(map.map(|_| zoom_plate(cx)))
             .child(self.menus_plate(map, board, more, cx));
         Some(buttons.absolute().right(px(MARGIN)).bottom(px(MARGIN)))

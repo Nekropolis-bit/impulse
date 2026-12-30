@@ -8,12 +8,10 @@ use gpui_kit::{
         input::{InputEvent, InputState},
         v_flex,
     },
-    div,
     prelude::*,
     px,
 };
 use i18n::{Arg, Key};
-use model::Ref;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Press, Size, Variant, anchor, caption, icon, keycap, menu_control, pressable, rule, text, text_field},
@@ -25,16 +23,16 @@ use super::{
     decimal,
     packs::{PackExport, PackImport},
     stage::Stage,
+    tie::Tie,
 };
 use crate::{
     Load,
     ui::{
         anchor,
         assets::Icon,
-        dialog::ask,
-        input::form_input,
         key,
         menu::menu_title,
+        redraw_on,
         text::{t, text as said, tf},
     },
 };
@@ -45,6 +43,7 @@ const FIELD: f32 = 72.;
 
 pub struct More {
     maps: Entity<Maps>,
+    tie: Entity<Tie>,
     board: Entity<Board>,
     // TELEPORT HEIGHT, kept as typed: a teleport may come before the field loses the focus.
     lift: Entity<InputState>,
@@ -60,36 +59,29 @@ pub struct More {
     docked: bool,
     // Whose menu it is.
     stage: WeakEntity<Stage>,
-    // The name of a map of the user's own, and which it is with the name the field was last filled with.
-    name: Entity<InputState>,
-    named: Option<(Ref, String)>,
 }
 
 impl EventEmitter<MapEvent> for More {}
 
 impl More {
-    pub fn new(maps: Entity<Maps>, caps: [AnyView; 2], fallback: FocusHandle, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        maps: Entity<Maps>,
+        tie: Entity<Tie>,
+        caps: [AnyView; 2],
+        fallback: FocusHandle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let board = maps.read(cx).board().clone();
         let lift = cx.new(|cx| InputState::new(window, cx).default_value(board.read(cx).lift().to_string()));
         cx.subscribe_in(&lift, window, Self::lift_event).detach();
         cx.observe_in(&board, window, Self::board_changed).detach();
-        let (name, renamed) = form_input(key::MAP_OWN_RENAME, Self::keep_name, window, cx);
-        renamed.detach();
-        cx.subscribe(&name, |more, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Blur) {
-                more.rename(cx);
-            }
-        })
-        .detach();
         cx.subscribe(&board, Self::board_event).detach();
-        // IMPORT FROM waits while an import is on its way; a rename from another PC reaches the name field.
-        cx.observe_in(&maps, window, |more, _, window, cx| {
-            more.show_name(window, cx);
-            cx.notify();
-        })
-        .detach();
+        // IMPORT FROM waits while an import is on its way.
+        redraw_on(&[&maps], cx);
         Self {
             maps,
+            tie,
             board,
             lift,
             caps,
@@ -98,60 +90,7 @@ impl More {
             pins: false,
             docked: false,
             stage: WeakEntity::new_invalid(),
-            name,
-            named: None,
         }
-    }
-
-    fn keep_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.rename(cx);
-        window.focus(&self.fallback, cx);
-    }
-
-    /// Of the map the field was filled for: another tab may be open by now. An untouched field keeps nothing, so a name
-    /// it still shows from before a rename elsewhere does not undo that rename.
-    fn rename(&mut self, cx: &mut Context<Self>) {
-        let Some((map, filled)) = &mut self.named else { return };
-        let Some(name) = edited(&self.name.read(cx).value(), filled) else { return };
-        filled.clone_from(&name);
-        let map = map.clone();
-        self.maps.update(cx, |maps, cx| maps.rename_own(&map, &name, cx));
-    }
-
-    fn show_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let own = self.maps.read(cx).chosen_own();
-        let value = match (&mut self.named, own) {
-            (None, None) => return,
-            (Some((id, filled)), Some(offer)) if *id == offer.id => {
-                if *filled == offer.name {
-                    return;
-                }
-                refilled(&self.name.read(cx).value(), filled, &offer.name)
-            }
-            (named, own) => {
-                *named = own.map(|offer| (offer.id.clone(), offer.name.clone()));
-                Some(own.map_or_else(String::new, |offer| offer.name.clone()))
-            }
-        };
-        if let Some(value) = value {
-            self.name.update(cx, |field, cx| field.set_value(value, window, cx));
-        }
-    }
-
-    /// The name of a map of the user's own, and DELETE.
-    fn own(&self, cx: &Context<Self>) -> Div {
-        let tk = tokens(cx);
-        let delete = self.item("map-own-delete", t(cx, key::MAP_OWN_DELETE), cx).on_press(cx.listener(|more, _, window, cx| {
-            let Some(offer) = more.maps.read(cx).chosen_own().cloned() else { return };
-            more.close(window, cx);
-            let maps = more.maps.clone();
-            let delete = move |_: &mut Window, cx: &mut App| maps.update(cx, |maps, cx| maps.delete_own(&offer.id, cx));
-            ask((key::MAP_OWN_DELETE_TITLE, key::MAP_OWN_DELETE_ASK, key::MAP_DELETE), &offer.name, delete, window, cx);
-        }));
-        v_flex()
-            .child(menu_title(key::MAP_OWN_RENAME, cx))
-            .child(div().px(tk.u(2.5)).py(tk.u(1.)).child(text_field(&self.name, t(cx, key::MAP_OWN_RENAME))))
-            .child(delete)
     }
 
     fn lift_event(&mut self, _: &Entity<InputState>, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -167,7 +106,6 @@ impl More {
         if !self.lift.focus_handle(cx).is_focused(window) {
             self.show_lift(window, cx);
         }
-        self.show_name(window, cx);
         cx.notify();
     }
 
@@ -339,15 +277,22 @@ impl Render for More {
         let refresh = self
             .item("map-refresh", t(cx, key::MAP_REFRESH), cx)
             .on_press(cx.listener(|more, _, _, cx| more.maps.update(cx, |maps, cx| maps.refresh(cx))));
-        let own = self.maps.read(cx).chosen_own().is_some();
-        let untie = self.maps.read(cx).places_told(cx).map(|_| {
+        let own = self.maps.read(cx).chosen_own();
+        let tied = board.map.ready().is_some_and(|map| map.tied_to.is_some());
+        let mend = (board.ties(cx).is_some() && !board.asks_place()).then(|| {
+            self.item("map-tie-mend", t(cx, key::MAP_TIE_MEND), cx).on_press(cx.listener(|more, _, window, cx| {
+                more.close(window, cx);
+                more.tie.update(cx, |tie, cx| tie.check(cx));
+                more.board.update(cx, |board, cx| board.bring_player(cx));
+            }))
+        });
+        let untie = tied.then(|| {
             self.item("map-untie", t(cx, key::MAP_UNTIE), cx).on_press(cx.listener(|more, _, window, cx| {
                 more.close(window, cx);
                 more.maps.update(cx, |maps, cx| maps.untie(cx));
             }))
         });
         v_flex()
-            .when(own, |menu| menu.child(self.own(cx)).child(rule(cx)))
             .when(tracks, |menu| menu.child(self.pins(board, cx)).child(rule(cx)))
             .when(lifts, |menu| menu.child(self.lift_row(cx)))
             .child(menu_title(key::MAP_KEYS_MAP, cx))
@@ -356,6 +301,7 @@ impl Render for More {
             .child(self.data(up, cx))
             .child(rule(cx))
             .when(!own, |menu| menu.child(refresh))
+            .children(mend)
             .children(untie)
             .when(!self.docked, |menu| menu.child(self.tour(up, cx)))
     }
@@ -391,42 +337,5 @@ pub(super) fn abilities(board: &Board) -> (bool, bool, bool) {
     match &board.map {
         Load::Ready(map) => (board.tracks(map), board.teleports(map), board.lifts(map)),
         _ => (false, false, false),
-    }
-}
-
-/// What the field shows once the map is named `name` elsewhere: an untouched field takes it, a draft stays.
-fn refilled(typed: &str, filled: &mut String, name: &str) -> Option<String> {
-    if typed.trim() != filled || filled == name {
-        return None;
-    }
-    name.clone_into(filled);
-    Some(filled.clone())
-}
-
-/// The name the user typed over the one the field was filled with, if any.
-fn edited(typed: &str, filled: &str) -> Option<String> {
-    Some(typed.trim()).filter(|name| !name.is_empty() && *name != filled).map(str::to_owned)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_rename_elsewhere_refreshes_an_untouched_name_and_keeps_a_draft() {
-        let mut filled = String::from("Old");
-        assert_eq!(refilled("Old", &mut filled, "Old"), None);
-        assert_eq!(refilled("Old ", &mut filled, "New").as_deref(), Some("New"));
-        assert_eq!(refilled("Draft", &mut filled, "Draft"), None);
-        assert_eq!(refilled("Draft", &mut filled, "Elsewhere"), None);
-        assert_eq!(edited("Draft", &filled).as_deref(), Some("Draft"));
-    }
-
-    #[test]
-    fn only_a_typed_name_is_kept() {
-        assert_eq!(edited("Old", "Old"), None, "a stale untouched value must not undo a rename elsewhere");
-        assert_eq!(edited("  ", "Old"), None);
-        assert_eq!(edited(" Draft ", "Old").as_deref(), Some("Draft"));
-        assert_eq!(edited("New", "New"), None, "kept once: Enter then Blur");
     }
 }

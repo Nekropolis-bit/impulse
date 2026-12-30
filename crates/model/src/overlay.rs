@@ -84,8 +84,12 @@ pub trait Scene: Send {
     fn atlas(&self, size: (u32, u32), bgra: Vec<u8>);
     /// Instead of those before, back to front. Those with a body lie below all the sprites; without `body` nothing stands at them.
     fn show(&self, marks: Vec<WorldMark>, body: Option<Body>);
+    /// How much of the marks that fade shows behind what stands before them.
+    fn dim(&self, share: f32);
+    /// Of the marks and the ring.
     fn clear(&self) {
         self.show(Vec::new(), None);
+        self.aim(None);
     }
     /// Whether bodies show in this game: known with its first frame.
     fn bodies(&self) -> bool;
