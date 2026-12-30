@@ -50,15 +50,32 @@ pub struct World {
     pub sights: BoxStream<'static, Sight>,
 }
 
-type Point = [f32; 3];
-
+/// What the camera shows of some points at one moment.
+#[derive(Clone, Debug)]
 pub struct Projection {
     pub camera: Camera,
     /// Focal length in pixels.
     pub focal: f32,
-    pub pixel: Box<dyn Fn(Point) -> Option<[f32; 2]>>,
-    /// Of the body that stands at a point. `None` without one.
-    pub head: Box<dyn Fn(Point) -> Option<Point>>,
+    /// In the order the points were given.
+    pub points: Vec<Projected>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Projected {
+    /// Of the game's frame, outside of it too. `None`: behind the camera.
+    pub pixel: Option<[f32; 2]>,
+    /// What stands there, when a body was asked for.
+    pub body: Option<ProjectedBody>,
+}
+
+/// In pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ProjectedBody {
+    /// A camera that leans has it aside of the place.
+    pub head: [f32; 2],
+    pub tall: f32,
+    /// To each side.
+    pub half: f32,
 }
 
 /// Calls queue and return at once, as `Layers`' do.
@@ -74,8 +91,8 @@ pub trait Scene: Send {
     fn bodies(&self) -> bool;
     /// `None` while it is looked for.
     fn camera(&self) -> Option<Camera>;
-    /// Project a batch with a single camera sample. Points behind the camera have no pixel.
-    fn projection(&self, body: Option<Body>) -> Option<Projection>;
+    /// `points` by one sample of the camera, and `body` as it would stand at each. `None` while the camera is looked for.
+    fn project(&self, points: &[[f32; 3]], body: Option<Body>) -> Option<Projection>;
     /// The size of the game's frame, once there is one.
     fn frame(&self) -> Option<(u32, u32)>;
     /// Shows a ring over a pixel of the game's frame that lies on what is there, until `None`. Only where `pick` tells a point.
@@ -165,10 +182,16 @@ pub struct Body {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Solid {
-    /// It alone has the icon on it.
     Medal,
     Beacon,
     Chevrons,
+}
+
+impl Solid {
+    /// Whether the mark's sprite is seen on it.
+    pub fn has_icon(self) -> bool {
+        self == Self::Medal
+    }
 }
 
 /// A ring of dots with one in the middle: those of its edge lie below those of its line.
@@ -219,8 +242,6 @@ pub enum Sight {
     Lost,
     /// Given up, but for the known ways.
     Unfound,
-    /// The overlay in the game draws no marks.
-    Markless,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

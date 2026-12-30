@@ -32,7 +32,7 @@ impl Maps {
         let board = self.live_map.read(cx).board.clone();
         board.update(cx, |board, cx| {
             board.set_lift(lift, cx);
-            board.teleport_to(&place, cx);
+            board.teleport_live(&place, cx);
         });
     }
 
@@ -45,7 +45,7 @@ impl Maps {
             return None;
         }
         let place = pin.place(board.map.ready()?)?;
-        board.can_teleport_to(&place).then(|| (place, toast.face.name.clone()))
+        board.live_landing(&place, cx).is_some().then(|| (place, toast.face.name.clone()))
     }
 
     pub fn mark_nearby(&mut self, cx: &mut Context<Self>) {

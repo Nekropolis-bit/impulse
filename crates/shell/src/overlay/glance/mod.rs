@@ -22,11 +22,12 @@ use overlay_window::{Area, HWND, ID3D11Device, place};
 
 use super::{
     Layer, Playing,
-    cards::{notes::Notes, wheel},
+    cards::notes::Notes,
     docks::{self, Docks, Spec},
     in_game::{GLANCE_LAYER, InGame, InGameEvent, KEYS_LAYER, NEARBY_LAYER, TOASTS_LAYER, TRACKING_LAYER, WHEEL_LAYER},
     layout::{KEYS_DOCK, MINIMAP_DOCK, NEARBY_DOCK, TOASTS_DOCK, TRACKING_DOCK},
     over::inside,
+    wheel_layout,
     world::WorldPins,
 };
 use crate::{
@@ -329,7 +330,7 @@ impl Glance {
                 Some(dock) => docks::below_header(self.docks.read(cx).bounds(dock, screen)),
                 None if visible[at] => {
                     let [x, y] = self.world.read(cx).aimed(cx)?.map(|at| px(at as f32 / monitor.scale));
-                    Bounds::centered_at(point(x, y), size(px(wheel::SIDE), px(wheel::SIDE)))
+                    Bounds::centered_at(point(x, y), size(px(wheel_layout::SIDE), px(wheel_layout::SIDE)))
                 }
                 None => return None,
             };

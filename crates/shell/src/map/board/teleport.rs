@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use client::map::{Destination, Place};
-use gpui_kit::{Context, Task};
+use gpui_kit::{App, Context, Task};
 use i18n::Key;
 use model::{Map, Places, Point};
 
@@ -56,7 +56,7 @@ impl Board {
     /// A run's own, the minimap's board knowing no other.
     pub(super) fn abilities(&self) -> Abilities {
         let Some(run) = &self.run else { return self.abilities };
-        Abilities { location: run.located().is_some(), teleport: run.trainer.as_ref().is_some_and(|trainer| trainer.teleport) }
+        Abilities { location: run.location_tracker().is_some(), teleport: run.trainer.as_ref().is_some_and(|trainer| trainer.teleport) }
     }
 
     /// Whether the open game runs: what tracking or a teleport needs works only then.
@@ -82,7 +82,7 @@ impl Board {
     /// Where the player is or was last, its height told: what a plane point takes its own from. At 0, one never told, or at
     /// the camera's, the player could land under the ground.
     fn grounded(&self) -> Option<[f64; 3]> {
-        let camera = self.run.as_ref().is_some_and(|run| run.told().is_none());
+        let camera = self.run.as_ref().is_some_and(|run| run.trainer_tracker().is_none());
         self.player.filter(|fix| fix.height && !camera).map(|fix| fix.position)
     }
 
@@ -98,7 +98,7 @@ impl Board {
 
     /// Moves the player to `at` on the plane, at the height the player is at now.
     pub fn teleport_to_plane(&mut self, at: Point, cx: &mut Context<Self>) {
-        self.move_player(Destination::Plane(at), self.grounded(), || true, cx).detach();
+        self.move_player(self.landing(Destination::Plane(at), self.grounded()), || true, cx).detach();
     }
 
     /// Whether the player can be moved to `place` now: one with its own position needs no fix of the player.
@@ -114,7 +114,24 @@ impl Board {
     /// Moves the player to `place`: to its own position, else to its point at the height the player is at now.
     pub fn teleport_to(&mut self, place: &Place, cx: &mut Context<Self>) {
         let Some(to) = self.map.ready().and_then(|map| place.destination(map, &self.saved)) else { return };
-        self.move_player(to, self.grounded(), || true, cx).detach();
+        self.move_player(self.landing(to, self.grounded()), || true, cx).detach();
+    }
+
+    /// The live board can be dormant while world pins hold a tracker lease. Never borrow the camera's height.
+    pub(in crate::map) fn live_landing(&self, place: &Place, cx: &App) -> Option<[f64; 3]> {
+        let map = self.map.ready()?;
+        let destination = place.destination(map, &self.saved)?;
+        let player = if matches!(destination, Destination::Plane(_)) {
+            let tracker = self.run.as_ref()?.trainer_tracker()?.read(cx);
+            tracker.current_position()
+        } else {
+            None
+        };
+        self.landing(destination, player)
+    }
+
+    pub(in crate::map) fn teleport_live(&mut self, place: &Place, cx: &mut Context<Self>) {
+        self.move_player(self.live_landing(place, cx), || true, cx).detach();
     }
 
     /// T: to the open card's place, as its TELEPORT would.
@@ -132,7 +149,7 @@ impl Board {
         cx: &mut Context<Self>,
     ) -> Option<Task<bool>> {
         let to = place.destination(self.map.ready()?, &self.saved)?;
-        Some(self.move_player(to, self.grounded().filter(|_| self.fixed), valid, cx))
+        Some(self.move_player(self.landing(to, self.grounded().filter(|_| self.fixed)), valid, cx))
     }
 
     /// Where in the game a move to `destination` puts the player, a plane point at the height of `player`; `None` when the
@@ -150,15 +167,9 @@ impl Board {
         to.into_iter().all(f64::is_finite).then_some(to)
     }
 
-    fn move_player(
-        &mut self,
-        destination: Destination,
-        player: Option<[f64; 3]>,
-        valid: impl Fn() -> bool + Sync + 'static,
-        cx: &mut Context<Self>,
-    ) -> Task<bool> {
+    fn move_player(&mut self, to: Option<[f64; 3]>, valid: impl Fn() -> bool + Sync + 'static, cx: &mut Context<Self>) -> Task<bool> {
         let trainer = self.run.as_ref().and_then(|run| run.trainer.as_ref());
-        let (Some(trainer), Some(to)) = (trainer, self.landing(destination, player)) else { return Task::ready(false) };
+        let (Some(trainer), Some(to)) = (trainer, to) else { return Task::ready(false) };
         let generation = Arc::downgrade(&self.run_id);
         let valid = move || generation.upgrade().is_some() && valid();
         let session = trainer.session.clone();

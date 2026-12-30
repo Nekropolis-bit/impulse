@@ -71,6 +71,10 @@ pub struct Marker {
 }
 
 impl Marker {
+    pub fn plain(fill: u32) -> Self {
+        Self { fill, look: Look::Plain, found: false, level: None }
+    }
+
     pub fn ink(&self, palette: MarkerPalette) -> u32 {
         let fill = self.fill;
         if self.look != Look::Selected {

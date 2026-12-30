@@ -1,5 +1,4 @@
-//! What is known of each game's camera: the ways to it in the game's memory, how its places lie on the trainer's, and how
-//! far behind the player it hangs.
+//! Per-game camera paths, coordinate fit and third-person offset.
 
 mod fit;
 mod menu;
@@ -24,8 +23,9 @@ pub struct Camera {
     /// As the overlay told them. Another build of the game may end them all: the search finds new ones.
     pub paths: Vec<String>,
     pub fit: Option<Fit>,
-    /// As `Orbit` told; `GameProfile::behind` is the user's own word.
-    pub hang: Option<Hang>,
+    /// Learned by `Orbit`; an explicit `GameProfile::behind` takes priority.
+    #[serde(rename = "hang")]
+    pub camera_offset: Option<Hang>,
 }
 
 #[derive(Default, Serialize, Deserialize)]

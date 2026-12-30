@@ -4,6 +4,7 @@
 //! live game's canvas can draw (IN-GAME), the layer goes inside the game's frame instead (`inside`). It also
 //! tells `Glance` whether the live game is in front, and binds the overlay's keys in `Input`.
 
+mod camera;
 mod caps;
 mod cards;
 mod dll;
@@ -18,6 +19,7 @@ mod shot;
 mod switch;
 mod unavailable;
 mod warning;
+mod wheel_layout;
 mod world;
 
 use std::sync::Arc;
@@ -25,9 +27,9 @@ use std::sync::Arc;
 use blocking::unblock;
 use client::bindings::{Global, Pinning};
 use foreground::{Away, Watch};
-use futures::channel::mpsc;
+use futures::{StreamExt, channel::mpsc};
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task, WeakEntity, Window};
-use model::Key;
+use model::{Key, Modifiers, Trigger};
 use overlay_window::{HWND, place};
 
 use crate::{
@@ -78,6 +80,7 @@ pub(super) struct Layer {
     // Up with the pins' settings alone: the pins stand in the game behind them.
     peeking: bool,
     pinning: Pinning,
+    held: Modifiers,
     fast: u8,
     asks: mpsc::UnboundedSender<Ask>,
     hwnd: Option<HWND>,
@@ -121,6 +124,16 @@ impl Layer {
             cx.notify();
         })
         .detach();
+        if let Some(mut held) = input.update(cx, |input, _| input.held_modifiers()) {
+            cx.spawn(async move |layer, cx| {
+                while let Some(held) = held.next().await {
+                    if layer.update(cx, |layer, cx| layer.set_modifiers(held, cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
         let keyed = input.update(cx, |input, _| input.typed_keys());
         let typing = cx.spawn_in(window, async move |layer, cx| {
             if let Some(keyed) = keyed {
@@ -131,6 +144,8 @@ impl Layer {
         cx.subscribe(&in_game, |layer, _, event: &InGameEvent, cx| {
             if matches!(event, InGameEvent::Off) {
                 layer.off_changed(cx);
+            } else if matches!(event, InGameEvent::Canvas(model::CanvasEvent::Ready)) {
+                layer.sync_button(cx);
             }
             layer.in_game_event(*event)
         })
@@ -147,6 +162,7 @@ impl Layer {
             keys,
             peeking: false,
             pinning: Pinning::default(),
+            held: Modifiers::default(),
             fast: 0,
             asks,
             hwnd,
@@ -298,6 +314,7 @@ impl Layer {
     /// The overlay's and the extras' keys act while the live game is in front or the HUD is up, and only then are
     /// they taken from the other apps.
     fn bind_keys(&self, cx: &mut Context<Self>) {
+        self.sync_button(cx);
         if self.in_game.read(cx).off() {
             return self.input.update(cx, |input, cx| input.bind_overlay(Vec::new(), cx));
         }
@@ -327,32 +344,37 @@ impl Layer {
                 release: release.clone(),
             }));
         }
-        let waited = [Global::PinPut, Global::PinWheel].into_iter().filter(|global| global.active(self.pinning));
-        let button = waited.filter_map(|global| self.key(global)?.button()).next();
-        if let Some(layers) = self.in_game.read(cx).layers() {
-            layers.hide_button(button.unwrap_or(0));
-        }
         self.input.update(cx, |input, cx| input.bind_overlay(bound, cx));
     }
 
-    /// Binds PIN THERE's other key, a mouse button by default, only while it is waited for: the game loses it meanwhile.
-    pub fn set_aiming(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.pinning.aiming = on;
-        self.bind_keys(cx);
+    fn sync_button(&self, cx: &App) {
+        let game = self.in_game.read(cx);
+        let Some(layers) = game.layers() else { return };
+        let button = [Global::PinPut, Global::PinWheel]
+            .into_iter()
+            .filter(|global| !game.off() && global.active(self.pinning))
+            .find_map(|global| hidden_button(self.key(global)?, self.held));
+        layers.hide_button(button.unwrap_or(0));
     }
 
-    /// Binds the wheel's key, a mouse button by default, only while a pin is aimed at, for the same reason.
-    pub fn set_wheel(&mut self, on: bool, cx: &mut Context<Self>) {
-        if on != self.pinning.wheel {
-            self.pinning.wheel = on;
-            self.bind_keys(cx);
+    fn set_modifiers(&mut self, held: Modifiers, cx: &mut Context<Self>) {
+        self.held = held;
+        cx.emit(held);
+        // Rebinding would release a held wheel key.
+        if self.pinning.wheel || self.pinning.aiming {
+            self.sync_button(cx);
         }
     }
 
-    fn set_editing(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.pinning.editing = on;
-        self.fast = 0;
-        self.bind_keys(cx);
+    fn set_pinning(&mut self, pinning: Pinning, cx: &mut Context<Self>) -> Pinning {
+        let previous = std::mem::replace(&mut self.pinning, pinning);
+        if previous.editing != pinning.editing {
+            self.fast = 0;
+        }
+        if previous != pinning {
+            self.bind_keys(cx);
+        }
+        previous
     }
 
     fn set(&mut self, mode: Mode, cx: &mut Context<Self>) {
@@ -415,3 +437,24 @@ impl Layer {
 impl EventEmitter<Playing> for Layer {}
 impl EventEmitter<Pressed> for Layer {}
 impl EventEmitter<LetGo> for Layer {}
+impl EventEmitter<Modifiers> for Layer {}
+
+fn hidden_button(key: Key, held: Modifiers) -> Option<u8> {
+    match Trigger::of(key) {
+        Trigger::Key(key) if key.parts().0 != held => None,
+        _ => key.button(),
+    }
+}
+
+#[test]
+fn raw_buttons_follow_the_same_modifiers_as_the_hook() {
+    use model::mouse::MBUTTON;
+
+    let none = Modifiers::default();
+    let ctrl = Modifiers { control: true, ..none };
+    let both = Modifiers { shift: true, ..ctrl };
+    let hidden = |mods| [none, ctrl, both].map(|held| hidden_button(Key::new(mods, MBUTTON), held));
+    assert_eq!(hidden(ctrl), [None, Some(MBUTTON), None]);
+    assert_eq!(hidden(none), [Some(MBUTTON); 3]);
+    assert_eq!(hidden_button(Key::new(ctrl, b'G'), ctrl), None);
+}

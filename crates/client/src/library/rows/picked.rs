@@ -74,6 +74,11 @@ impl Picked {
         Self { by_game: Stored::load(paths.picked()), version: 0 }
     }
 
+    /// Includes picks on drives that are not mounted.
+    pub fn games(&self) -> impl Iterator<Item = &GameId> {
+        self.by_game.games.keys()
+    }
+
     pub fn snapshot(&self) -> PickedSnapshot {
         PickedSnapshot { games: self.by_game.games.clone() }
     }
@@ -149,6 +154,18 @@ impl Picked {
             }
         });
     }
+}
+
+#[test]
+fn an_unavailable_pick_retains_its_identity_until_forgotten() {
+    let paths = crate::storage::temp_paths();
+    let exe = PathBuf::from(r"Z:\Unplugged\Game.exe");
+    let id = GameId::exe(&exe);
+    Picked::load(&paths).set(&id, exe, None);
+    let mut picked = Picked::load(&paths);
+    assert_eq!(picked.games().next(), Some(&id));
+    picked.forget(&id);
+    assert_eq!(picked.games().next(), None);
 }
 
 impl PickedSnapshot {

@@ -17,7 +17,7 @@ use tweak_ui::{
 };
 
 use crate::{
-    overlay::world::{Sight, WorldPins},
+    overlay::world::{Hints, WorldPins},
     ui::{
         art::drop_images,
         key, redraw_on,
@@ -46,37 +46,38 @@ impl KeysBar {
         drop_images(self.face.take(), window);
     }
 
-    fn words(sight: &Sight, cx: &Context<Self>) -> (SharedString, SharedString) {
-        let Some([along, up]) = sight.moved else {
-            let far = tf(cx, key::OVERLAY_NEARBY_METRES, &[("n", Arg::Num(sight.distance.into()))]);
-            let under = sight.group.iter().map(|group| group.to_string()).chain([far.to_string()]).collect::<Vec<_>>().join(" · ");
-            return (sight.name.clone(), under.into());
+    fn words(hints: &Hints, cx: &Context<Self>) -> (SharedString, SharedString) {
+        let Some([along, up]) = hints.moved else {
+            let far = tf(cx, key::OVERLAY_NEARBY_METRES, &[("n", Arg::Num(hints.distance.into()))]);
+            let under = hints.group.iter().map(|group| group.to_string()).chain([far.to_string()]).collect::<Vec<_>>().join(" · ");
+            return (hints.name.clone(), under.into());
         };
         let number = |n: f64, signed: bool| digits(cx, &if signed { format!("{n:+.1}") } else { format!("{n:.1}") });
         let (along, up) = (number(along, false), number(up, true));
         let under = tf(cx, key::WORLD_MOVED, &[("along", Arg::Str(&along)), ("up", Arg::Str(&up))]);
-        (tf(cx, key::WORLD_MOVING, &[("name", Arg::Str(&sight.name))]), under)
+        (tf(cx, key::WORLD_MOVING, &[("name", Arg::Str(&hints.name))]), under)
     }
 }
 
 impl Render for KeysBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let world = self.world.read(cx);
-        let sight = if self.docked { Some(world.sample(cx)) } else { world.sight().cloned() };
-        let face = sight.as_ref().and_then(|sight| sight.face.clone());
+        let sample = self.docked.then(|| world.sample(cx));
+        let hints = sample.as_ref().or_else(|| world.hints());
+        let face = hints.and_then(|hints| hints.face.clone());
         if face != self.face {
             drop_images(std::mem::replace(&mut self.face, face), window);
         }
         let place = div().w_full().flex().justify_center();
-        let Some(sight) = sight else { return place };
+        let Some(hints) = hints else { return place };
         let tk = tokens(cx);
-        let (name, under) = Self::words(&sight, cx);
+        let (name, under) = Self::words(hints, cx);
         let head = h_flex()
             .flex_none()
             .max_w(px(260.))
             .items_center()
             .gap(tk.u(2.))
-            .child(match sight.face {
+            .child(match hints.face.clone() {
                 Some(face) => img(face).h(px(FACE)).flex_none().into_any_element(),
                 None => Shade::Solid(tk.color.accent.base).square(FACE * 0.6).into_any_element(),
             })
@@ -86,12 +87,12 @@ impl Render for KeysBar {
                     .child(clipped("keys-name", Text::Name, name).min_w_0())
                     .child(text(Text::Meta, under, cx).text_color(tk.color.text_2)),
             );
-        let keys = sight.keys.each.iter().map(|&(global, does, key)| {
+        let keys = hints.keys.each.iter().map(|&(global, does, key)| {
             h_flex()
                 .flex_none()
                 .items_center()
                 .gap(tk.u(1.5))
-                .child(keycap(global.name(), sight.keys.text(key), cx))
+                .child(keycap(global.name(), hints.keys.text(key), cx))
                 .child(text(Text::Label, t(cx, does), cx).text_color(tk.color.text_2))
         });
         let keys = h_flex()
@@ -100,7 +101,7 @@ impl Render for KeysBar {
             .items_center()
             .gap_x(tk.u(3.))
             .gap_y(tk.u(1.5))
-            .children(sight.keys.hold().map(|hold| text(Text::Meta, hold, cx).text_color(tk.color.text_2)))
+            .children(hints.keys.hold().map(|hold| text(Text::Meta, hold, cx).text_color(tk.color.text_2)))
             .children(keys);
         // The game shows through. Its window has no root to give it the text's color.
         let card = if self.docked { div() } else { plate(cx).bg(tk.color.scrim) };
@@ -113,7 +114,7 @@ impl Render for KeysBar {
                 .py(tk.u(2.))
                 .text_color(tk.color.text_1)
                 .child(head)
-                .when(!sight.keys.each.is_empty(), |card| card.child(div().w(px(1.)).h(px(FACE)).bg(tk.color.stroke_1)).child(keys)),
+                .when(!hints.keys.each.is_empty(), |card| card.child(div().w(px(1.)).h(px(FACE)).bg(tk.color.stroke_1)).child(keys)),
         )
     }
 }

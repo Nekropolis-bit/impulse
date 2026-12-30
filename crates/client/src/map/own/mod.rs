@@ -1,31 +1,30 @@
-//! What the user does so that a game has a map (`own-maps.json`). Maps they add: no picture and no pins but the user's, in
-//! the coordinates of the game's camera, so one may be there before the game ever told them. A source's maps they tie to
-//! the game by those coordinates (`bound`).
+//! The user's blank maps and calibrations of source maps (`own-maps.json`).
 
-mod bound;
+mod calibration;
 mod wire;
 
-use std::{mem, sync::Arc};
+use std::{cmp::Ordering, collections::HashSet, mem, sync::Arc};
 
 use futures::{
     StreamExt,
     stream::{self, BoxStream},
 };
 use model::{
-    Camera, Failure, FailureKind, Frame, Locale, Map, MapOffer, Maps, Places, Point, Ref, Snapshot, Source, SourceId, Text, TileSet, Tiles,
+    Camera, Capabilities, Failure, FailureKind, Frame, Locale, Map, MapOffer, Maps, Places, Point, Ref, Snapshot, Source, SourceId, Text,
+    TileSet, Tiles,
 };
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
-use bound::Bound;
-pub use bound::Tied;
+use calibration::Tie;
+pub use calibration::{Calibration, Told};
 pub use wire::{VERSION as WIRE, readable};
 
 use crate::{
     Registry,
     library::GameId,
     map::state::{delete, live, merge_records, record, stamp, tombstone, touch},
-    registry::Capabilities,
     storage::{Paths, Stored, now, random_hex},
 };
 
@@ -41,7 +40,31 @@ const BACKGROUND: u32 = 0x0E1215;
 struct File {
     /// Oldest first, as their tabs go.
     maps: Vec<Own>,
-    bound: Vec<Bound>,
+    #[serde(rename = "bound")]
+    ties: Vec<Tie>,
+    // Local evidence only. Forgetting a pick must not transfer its maps to a namesake.
+    #[serde(skip_serializing_if = "HashSet::is_empty")]
+    local_picks: HashSet<String>,
+}
+
+// Pins can leave the account in packs. Forgotten paths need not stay on disk either.
+fn game_key(game: &GameId) -> String {
+    if let Some(path) = game.picked_path() {
+        return format!("exe:{:x}", Sha256::digest(path.as_bytes()));
+    }
+    let (game, member) = game.anywhere();
+    format!("{game}|{member}")
+}
+
+struct Owners {
+    game: GameId,
+    imported: Option<GameId>,
+}
+
+impl Owners {
+    fn includes(&self, id: &GameId) -> bool {
+        self.game.same_anywhere(id) || self.imported.as_ref() == Some(id)
+    }
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -57,10 +80,10 @@ struct Own {
     deleted: bool,
 }
 
-record!(Own, Bound);
+record!(Own, Tie);
 
 /// A `Frame` as kept.
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 struct Ground {
     axes: [usize; 3],
     origin: [f64; 2],
@@ -71,16 +94,26 @@ struct Ground {
 }
 
 impl File {
+    fn games(&self) -> impl Iterator<Item = &GameId> {
+        self.maps.iter().map(|map| &map.game).chain(self.ties.iter().map(|tie| &tie.game))
+    }
+
+    fn remember_pick(&mut self, game: &GameId) {
+        if game.picked_suffix().is_some() {
+            self.local_picks.insert(game_key(game));
+        }
+    }
+
     /// Coordinates a damaged file or another PC may give are dropped, and ties older builds kept get their ids.
     fn mend(&mut self) {
         for own in &mut self.maps {
             own.ground = own.ground.filter(Ground::is_sound);
         }
-        let mut bound = mem::take(&mut self.bound);
-        // One deleted stays so whatever it holds, or another PC's copy would bring it back.
-        bound.retain(|bound| bound.deleted || bound.is_sound());
-        bound.iter_mut().for_each(Bound::name_itself);
-        merge_records(&mut self.bound, &bound);
+        let mut ties = mem::take(&mut self.ties);
+        // A damaged tombstone must still beat another PC's copy.
+        ties.retain(|tie| tie.deleted || tie.is_sound());
+        ties.iter_mut().for_each(Tie::reset_id);
+        merge_records(&mut self.ties, &ties);
     }
 }
 
@@ -92,7 +125,29 @@ fn from_above(camera: &Camera) -> ([usize; 3], bool) {
     ([x, y, camera.up], turn < 0.)
 }
 
+impl PartialEq for Ground {
+    fn eq(&self, other: &Self) -> bool {
+        self.compare(other).is_eq()
+    }
+}
+
 impl Ground {
+    // Two cameras can start the same map in the same millisecond.
+    fn compare(&self, other: &Self) -> Ordering {
+        self.begun
+            .cmp(&other.begun)
+            .then_with(|| self.axes.cmp(&other.axes))
+            .then_with(|| self.origin[0].total_cmp(&other.origin[0]))
+            .then_with(|| self.origin[1].total_cmp(&other.origin[1]))
+            .then_with(|| self.scale[0].total_cmp(&other.scale[0]))
+            .then_with(|| self.scale[1].total_cmp(&other.scale[1]))
+    }
+
+    fn revision(self) -> String {
+        let Self { begun, axes: [a, b, c], origin: [x, y], scale: [w, h] } = self;
+        format!("begun-{begun}-{a}{b}{c}-{x:e}-{y:e}-{w:e}-{h:e}")
+    }
+
     fn is_sound(&self) -> bool {
         Frame::are_axes(self.axes) && self.origin.iter().all(|at| at.is_finite()) && self.scale.iter().all(|scale| scale.is_normal())
     }
@@ -117,7 +172,7 @@ impl Own {
             id: Ref::new(&source(), &self.id),
             name: self.name.clone(),
             thumbnail: None,
-            revision: self.ground.map(|ground| format!("begun-{}", ground.begun)),
+            revision: self.ground.map(Ground::revision),
         }
     }
 
@@ -132,6 +187,7 @@ impl Own {
             labels: Vec::new(),
             places: Places::Camera,
             frame: self.ground.map(Ground::frame),
+            tied_to: None,
             teleport: false,
             unfinished: false,
         }
@@ -143,7 +199,10 @@ fn source() -> SourceId {
 }
 
 /// Each change is saved at once (blocking: a tiny file).
-pub struct OwnMaps(Mutex<Stored<File>>);
+pub struct OwnMaps {
+    file: Mutex<Stored<File>>,
+    picks: Mutex<HashSet<GameId>>,
+}
 
 impl OwnMaps {
     /// Their maps open through `registry` from now on.
@@ -154,7 +213,7 @@ impl OwnMaps {
         if file != *kept {
             *kept.get_mut() = file;
         }
-        let own = Arc::new(Self(Mutex::new(kept)));
+        let own = Arc::new(Self { file: Mutex::new(kept), picks: Mutex::default() });
         registry.add(Capabilities { maps: Some(own.clone()), ..Capabilities::default() });
         own
     }
@@ -163,25 +222,60 @@ impl OwnMaps {
         map.source().as_str() == SOURCE
     }
 
-    /// Whether `map` is one of them, not deleted.
-    pub fn has(&self, map: &Ref) -> bool {
-        Self::holds(map) && live(&self.0.lock().maps).any(|own| own.id == map.id())
+    /// A missing definition may still be on its way. Only a tombstone retires the map's data.
+    pub fn deleted(&self, map: &Ref) -> bool {
+        Self::holds(map) && self.file.lock().maps.iter().any(|own| own.deleted && own.id == map.id())
+    }
+
+    /// Remember local picks before a late sync can mistake them for imports.
+    pub fn set_picks<'a>(&self, games: impl Iterator<Item = &'a GameId>) -> bool {
+        let picked: HashSet<_> = games.filter(|game| game.picked_suffix().is_some()).cloned().collect();
+        let mut file = self.file.lock();
+        let mut picks = self.picks.lock();
+        if *picks == picked {
+            return false;
+        }
+        let new: Vec<_> = picked.difference(&picks).map(game_key).filter(|key| !file.local_picks.contains(key)).collect();
+        *picks = picked;
+        if !new.is_empty() {
+            file.edit(|file| file.local_picks.extend(new));
+        }
+        true
+    }
+
+    fn owners(&self, file: &File, game: &GameId) -> Owners {
+        let imported = game.picked_suffix().and_then(|suffix| {
+            let picks = self.picks.lock();
+            if !picks.contains(game) || picks.iter().any(|other| other != game && other.picked_suffix() == Some(suffix)) {
+                return None;
+            }
+            let mut matches = file.games().filter(|&other| other != game && other.picked_suffix() == Some(suffix));
+            let first = matches.next()?;
+            (!file.local_picks.contains(&game_key(first)) && matches.all(|other| other == first)).then(|| first.clone())
+        });
+        Owners { game: game.clone(), imported }
     }
 
     pub fn of(&self, game: &GameId) -> Vec<MapOffer> {
-        live(&self.0.lock().maps).filter(|own| own.game.same_anywhere(game)).map(Own::offer).collect()
+        let file = self.file.lock();
+        let owners = self.owners(&file, game);
+        live(&file.maps).filter(|own| owners.includes(&own.game)).map(Own::offer).collect()
     }
 
     pub fn create(&self, game: &GameId, name: &str) -> Ref {
+        let mut file = self.file.lock();
         let own = Own { id: random_hex::<8>(), game: game.clone(), name: name.to_owned(), ground: None, updated: stamp(0), deleted: false };
         let id = own.offer().id;
-        self.0.lock().edit(|file| file.maps.push(own));
+        file.edit(|file| {
+            file.remember_pick(game);
+            file.maps.push(own);
+        });
         id
     }
 
     /// Whether it had another name: the same one again would go over a rename on another PC.
     pub fn rename(&self, map: &Ref, name: &str) -> bool {
-        let mut file = self.0.lock();
+        let mut file = self.file.lock();
         let other = Self::holds(map) && live(&file.maps).any(|own| own.id == map.id() && own.name != name);
         if other {
             file.edit(|file| touch(&mut file.maps, map.id(), |own| own.name = name.to_owned()));
@@ -189,15 +283,22 @@ impl OwnMaps {
         other
     }
 
-    pub fn delete(&self, map: &Ref) {
-        if Self::holds(map) {
-            self.0.lock().edit(|file| delete(&mut file.maps, map.id()));
+    /// Only a delete saved to disk may erase the map's data.
+    pub fn delete(&self, map: &Ref) -> bool {
+        let mut kept = self.file.lock();
+        if !Self::holds(map) || !live(&kept.maps).any(|own| own.id == map.id()) {
+            return false;
         }
+        if let Err(e) = kept.try_edit(|file| delete(&mut file.maps, map.id())) {
+            log::warn!("own map not deleted: {e:#}");
+            return false;
+        }
+        true
     }
 
     /// The map begins where the camera is; `false`: it had begun, and stays as it is.
     pub fn begin(&self, map: &Ref, camera: &Camera) -> bool {
-        let mut kept = self.0.lock();
+        let mut kept = self.file.lock();
         let Some(at) = kept.maps.iter().position(|own| own.id == map.id() && !own.deleted && own.ground.is_none()) else { return false };
         // No stamp: it merges by itself, and must not undo a rename on another PC.
         kept.edit(|file| file.maps[at].ground = Some(Ground::around(camera)));
@@ -206,8 +307,8 @@ impl OwnMaps {
 
     /// The maps of a game whose key moved go along; whether there were any.
     pub fn moved(&self, moved_to: impl Fn(&GameId) -> Option<GameId>) -> bool {
-        let mut file = self.0.lock();
-        let games = live(&file.maps).map(|own| &own.game).chain(live(&file.bound).map(|bound| &bound.game));
+        let mut file = self.file.lock();
+        let games = live(&file.maps).map(|own| &own.game).chain(live(&file.ties).map(|tie| &tie.game));
         // Another folder is the same game here.
         let moves = GameId::moves(games, |game| moved_to(game).filter(|to| !to.same_anywhere(game)));
         if moves.is_empty() {
@@ -221,13 +322,16 @@ impl OwnMaps {
                 }
             }
             // A tie's id is of its game: the old one goes on every PC, the new one keeps its stamp and may lose to a later.
-            let ties = file.bound.iter_mut().filter(|bound| !bound.deleted).filter_map(|bound| {
-                let moved = bound.moved(to(&bound.game)?);
-                tombstone(bound);
-                Some(moved)
-            });
-            let ties: Vec<_> = ties.collect();
-            file.bound.extend(ties);
+            let mut moved = Vec::new();
+            for tie in file.ties.iter_mut().filter(|tie| !tie.deleted) {
+                if let Some(game) = to(&tie.game) {
+                    let mut next = tie.clone();
+                    next.game = game;
+                    moved.push(next);
+                    tombstone(tie);
+                }
+            }
+            file.ties.extend(moved);
             file.mend();
         });
         true
@@ -246,7 +350,7 @@ impl Source for OwnMaps {
 
 impl Maps for OwnMaps {
     fn map(&self, offer: &MapOffer, _: &Locale) -> BoxStream<'static, Snapshot<Map>> {
-        let map = live(&self.0.lock().maps).find(|own| own.id == offer.id.id()).map(Own::map);
+        let map = live(&self.file.lock().maps).find(|own| own.id == offer.id.id()).map(Own::map);
         stream::iter([Snapshot::Fresh(map.ok_or_else(|| Failure::new(FailureKind::NotFound)))]).boxed()
     }
 }
@@ -289,7 +393,7 @@ mod tests {
         assert!(maps.begin(&id, &camera(10., false)));
         assert_ne!(empty, revision());
         assert!(!maps.begin(&id, &camera(0.05, true)));
-        let frame = OwnMaps::open(&paths, &registry).0.lock().maps[0].map().frame;
+        let frame = OwnMaps::open(&paths, &registry).file.lock().maps[0].map().frame;
         assert_eq!(frame, Some(Ground::around(&camera(10., false)).frame()));
 
         let moved = GameId::parse("store:steam:1@c:\\g").unwrap();

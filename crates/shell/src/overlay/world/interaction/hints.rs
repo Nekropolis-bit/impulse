@@ -1,28 +1,22 @@
 //! What the bar of keys tells: of the pin under the crosshair, or of the one being moved.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
-use client::{
-    bindings::Global,
-    map::{
-        Place,
-        state::pack_of,
-        world::{Help, Settings},
-    },
-};
+use client::{bindings::Global, map::world::Help};
 use gpui_kit::{App, RenderImage, SharedString};
 use i18n::Key as Message;
 use model::{Key, Modifiers};
 
-use super::{Layer, Painter, WorldPins};
+use super::edit::Draft;
+use crate::overlay::{Layer, world::WorldContext};
 use crate::{
     hotkeys::{caption, key_text},
-    map::{LiveMap, Standing},
+    map::Standing,
     ui::{key, text::t},
 };
 
 #[derive(Clone, PartialEq)]
-pub(in crate::overlay) struct Sight {
+pub(in crate::overlay) struct Hints {
     pub name: SharedString,
     pub group: Option<SharedString>,
     /// As it stands in the game; `None`: a sample.
@@ -36,24 +30,24 @@ pub(in crate::overlay) struct Sight {
     pub keys: Keys,
 }
 
-impl Sight {
-    pub(super) fn new(
+impl Hints {
+    pub(in crate::overlay::world) fn new(
         pin: &Standing,
-        moved: Option<[f64; 2]>,
-        (can, keys): (Vec<(Global, Message)>, Keys),
-        live: &LiveMap,
-        painter: &mut Painter,
+        draft: Option<(&Draft, &model::Frame)>,
+        aiming: bool,
+        game: &WorldContext,
+        face: Option<Arc<RenderImage>>,
         cx: &App,
     ) -> Self {
-        Self {
-            name: pin.name.clone(),
-            group: live.group(&pin.place, cx),
-            face: painter.face(pin, live, cx),
-            distance: pin.distance.round() as u32,
-            moved,
-            can,
-            keys,
-        }
+        let live = game.live.read(cx);
+        let layer = game.layer.read(cx);
+        let can = match draft {
+            Some((draft, _)) => moving(draft.confirming(Instant::now()), !game.in_game.read(cx).world_over(), aiming),
+            None => offered(pin, game, cx),
+        };
+        let keys = Keys::new(can.iter().copied(), layer, layer.held);
+        let moved = draft.map(|(draft, frame)| draft.moved(frame));
+        Self { name: pin.name.clone(), group: live.group(&pin.place, cx), face, distance: pin.distance.round() as u32, moved, can, keys }
     }
 }
 
@@ -95,20 +89,19 @@ fn shared(mut each: impl Iterator<Item = Modifiers>) -> Option<Modifiers> {
     each.all(|other| other == first).then_some(first)
 }
 
-/// What may be done to `pin`, of what `settings` have told.
-pub(super) fn offered(pin: &Standing, writable: bool, settings: Settings) -> Vec<(Global, Message)> {
-    let (found, tracked) = (pin.marker.found, pin.tracked());
-    let mine = matches!(&pin.place, Place::Mine(id) if pack_of(id).is_none());
-    let find = if found { key::WORLD_UNFOUND } else { caption(Global::PinFound) };
-    let track = if tracked { key::MAP_ROUTE_STOP } else { caption(Global::PinTrack) };
-    let can = [
-        (Global::PinFound, find, writable),
-        (Global::PinTrack, track, !found || tracked),
-        (Global::PinTravel, caption(Global::PinTravel), pin.teleport),
-        (Global::PinEdit, caption(Global::PinEdit), writable && mine),
-    ];
-    let told = |global| settings.help != Help::Off && settings.tells(global);
-    can.into_iter().filter(|&(global, _, can)| can && told(global)).map(|(global, does, _)| (global, does)).collect()
+fn offered(pin: &Standing, game: &WorldContext, cx: &App) -> Vec<(Global, Message)> {
+    let settings = game.settings.read(cx).prefs().world;
+    if settings.help == Help::Off {
+        return Vec::new();
+    }
+    let maps = game.maps.read(cx);
+    let visible = |&action: &Global| settings.shows_action(action) && maps.can_act_live(&pin.place, action, cx);
+    let label = |action| match action {
+        Global::PinFound if pin.marker.found => key::WORLD_UNFOUND,
+        Global::PinTrack if pin.tracked() => key::MAP_ROUTE_STOP,
+        _ => caption(action),
+    };
+    Global::FOCUS.into_iter().filter(visible).map(|action| (action, label(action))).collect()
 }
 
 /// While a pin is moved. `ring`: PIN THERE can place it, and `aiming` it does.
@@ -125,37 +118,18 @@ pub(super) fn moving(confirming: bool, ring: bool, aiming: bool) -> Vec<(Global,
     keys.into_iter().filter(|(.., shown)| *shown).map(|(global, does, _)| (global, does)).collect()
 }
 
-impl WorldPins {
-    pub fn sight(&self) -> Option<&Sight> {
-        self.sight.as_ref()
-    }
-
-    /// Whether the bar shows: at once, or while what its keys share is held.
-    pub fn tells_keys(&self, cx: &App) -> bool {
-        let hold = self.settings.read(cx).prefs().world.hold;
-        self.sight.as_ref().is_some_and(|sight| {
-            let shows = !sight.keys.each.is_empty() && !(hold && sight.keys.wait());
-            shows && (sight.moved.is_some() || !self.wheels(cx))
-        })
-    }
-
-    /// Whether it may, any moment.
-    pub fn may_tell_keys(&self, cx: &App) -> bool {
-        self.pins.is_some() && self.settings.read(cx).prefs().world.help != Help::Off
-    }
-
-    /// To place the bar by, while no game shows.
-    pub fn sample(&self, cx: &App) -> Sight {
-        let settings = self.settings.read(cx).prefs().world;
-        let can = Global::FOCUS.into_iter().filter(|global| settings.tells(*global)).map(|global| (global, caption(global)));
-        Sight {
+impl Hints {
+    pub(in crate::overlay::world) fn sample(game: &WorldContext, cx: &App) -> Hints {
+        let settings = game.settings.read(cx).prefs().world;
+        let can = Global::FOCUS.into_iter().filter(|global| settings.shows_action(*global)).map(|global| (global, caption(global)));
+        Hints {
             name: t(cx, key::OVERLAY_NEARBY_SAMPLE_NAME),
             group: Some(t(cx, key::OVERLAY_NEARBY_SAMPLE_GROUP)),
             face: None,
             distance: 24,
             moved: None,
             can: Vec::new(),
-            keys: Keys::new(can, self.layer.read(cx), Modifiers::default()),
+            keys: Keys::new(can, game.layer.read(cx), Modifiers::default()),
         }
     }
 }

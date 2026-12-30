@@ -42,6 +42,7 @@ resvg.workspace = true
 rustc-hash.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+smallvec.workspace = true
 ttf-parser.workspace = true
 
 [dev-dependencies]

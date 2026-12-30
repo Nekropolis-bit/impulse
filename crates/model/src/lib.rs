@@ -32,8 +32,8 @@ pub use map::{
     TileSet, Tiles,
 };
 pub use overlay::{
-    Body, Camera, Canvas, CanvasEvent, Cursor, Fence, Layers, OverlayDll, Projection, Rect, Scene, Sight, Solid, Sprite, Stand, Surface,
-    Texture, World, WorldAim, WorldDistance, WorldMark,
+    Body, Camera, Canvas, CanvasEvent, Cursor, Fence, Layers, OverlayDll, Projected, ProjectedBody, Projection, Rect, Scene, Sight, Solid,
+    Sprite, Stand, Surface, Texture, World, WorldAim, WorldDistance, WorldMark,
 };
 pub use plugin::{Approval, Installed, Setting, SettingKind, Value};
 pub use process::{Pick, Process, Rival, Rule, Target, file_in, normalize_folder};

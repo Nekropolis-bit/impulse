@@ -6,7 +6,7 @@ use std::{fmt::Write, sync::Arc};
 use client::bindings::Global;
 use gpui_kit::{App, RenderImage, SharedString};
 
-use crate::map::lettering::{FAMILY, Run, drawn, escaped};
+use crate::map::markers::svg::{FAMILY, TextRun, escaped, picture};
 
 /// Around the pin's place.
 const VIEW: [f32; 4] = [-124., -140., 248., 240.];
@@ -72,15 +72,13 @@ pub(super) fn road(keys: &[Option<SharedString>; 6], scale: f32, cx: &App) -> Op
     for ((_, at, size, color), key) in ENDS.iter().zip(keys) {
         art += &key.as_ref().and_then(|key| keycap(key, *at, *size, *color, cx)).unwrap_or_default();
     }
-    let [left, top, width, height] = VIEW;
-    let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left} {top} {width} {height}">{art}</svg>"#);
-    drawn(&svg, [width, height].map(|side| side * scale), cx)
+    picture(VIEW, &art, scale, cx)
 }
 
 /// A key's cap round `at`.
 fn keycap(key: &str, [x, y]: [f32; 2], size: f32, color: u32, cx: &App) -> Option<String> {
-    let words = Run { text: key.into(), size: 11., weight: "700", opacity: 1., left: 0. };
-    let width = (words.wide(cx)? + 12.).max(24.);
+    let words = TextRun { text: key.into(), size: 11., weight: "700", opacity: 1., left: 0. };
+    let width = (words.width(cx)? + 12.).max(24.);
     Some(format!(
         r##"<g transform="translate({x} {y}) scale({size})"><rect x="{}" y="-11" width="{width}" height="22" rx="5" fill="#{color:06x}" stroke="#080b12" stroke-opacity="0.7" stroke-width="1.5"/>
         <text y="4" text-anchor="middle" font-family="{FAMILY}" font-size="11" font-weight="700" fill="#080b12">{}</text></g>"##,

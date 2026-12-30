@@ -140,6 +140,11 @@ impl Tracker {
         self.last.filter(|_| !self.lost())
     }
 
+    /// A teleport needs all three axes and cannot use the display's grace period after a missed fix.
+    pub fn current_position(&self) -> Option<[f64; 3]> {
+        self.last.filter(|position| self.asking && self.failures == 0 && position.iter().all(|axis| axis.is_finite()))
+    }
+
     /// Where the player is on `frame`'s map; the bearing is as of now, it goes stale while no map asks.
     pub fn on(&self, frame: &Frame) -> Option<Fix> {
         let (position, height) = placed(frame, self.place()?)?;
@@ -224,6 +229,9 @@ impl Tracker {
     }
 
     fn ask(&mut self, cx: &mut Context<Self>) {
+        if !self.asking {
+            self.last = None;
+        }
         (self.asking, self.sleeping) = (true, false);
         cx.notify();
         let session = self.session.clone();
@@ -306,7 +314,22 @@ fn placed(frame: &Frame, mut position: [f64; 3]) -> Option<([f64; 3], bool)> {
 mod tests {
     use model::{Frame, Point};
 
-    use super::placed;
+    use super::{Tracker, placed};
+
+    #[test]
+    fn a_live_landing_requires_a_complete_latest_fix_even_while_the_map_keeps_drawing() {
+        let mut tracker = Tracker::eye();
+        tracker.last = Some([1., 2., 3.]);
+        assert_eq!(tracker.current_position(), None);
+        tracker.asking = true;
+        assert_eq!(tracker.current_position(), tracker.last);
+        tracker.failures = 1;
+        assert_eq!(tracker.place(), tracker.last);
+        assert_eq!(tracker.current_position(), None);
+        tracker.failures = 0;
+        tracker.last = Some([1., f64::NAN, 3.]);
+        assert_eq!(tracker.current_position(), None);
+    }
 
     #[test]
     fn a_missing_axis_can_be_height_only_on_the_second_plane() {

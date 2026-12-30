@@ -55,6 +55,7 @@ fn convert(scope: &Scope, map: wire::Map) -> Result<Map> {
         labels: map.labels.into_iter().map(label).collect::<Result<_>>()?,
         places: Places::Trainer,
         frame: None,
+        tied_to: None,
         teleport: false,
         unfinished: map.unfinished,
     })

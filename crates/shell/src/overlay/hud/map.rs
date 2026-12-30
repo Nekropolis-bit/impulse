@@ -16,7 +16,7 @@ use tweak_ui::{
 
 use crate::{
     library::Library,
-    overlay::{Layer, in_game::InGameEvent, world::Eye},
+    overlay::{Layer, camera::GameCamera, in_game::InGameEvent},
     run::Runs,
     settings::Settings,
     trainer::Trainers,
@@ -34,13 +34,13 @@ const SIGN: f32 = 28.;
 /// SEE IN THE GAME, and back: only while pins stand there.
 pub(super) struct Look {
     layer: Entity<Layer>,
-    eye: Entity<Eye>,
+    game_camera: Entity<GameCamera>,
     settings: Entity<Settings>,
 }
 
 impl Look {
-    pub fn new(layer: Entity<Layer>, eye: &Entity<Eye>, settings: &Entity<Settings>, cx: &mut Context<Self>) -> Self {
-        redraw_on(&[&layer, eye, settings], cx);
+    pub fn new(layer: Entity<Layer>, game_camera: &Entity<GameCamera>, settings: &Entity<Settings>, cx: &mut Context<Self>) -> Self {
+        redraw_on(&[&layer, game_camera, settings], cx);
         // The sidebar it is in shows what works in the game as it runs (`InGame::inside`).
         let in_game = layer.read(cx).in_game.clone();
         cx.subscribe(&in_game, |_, _, event: &InGameEvent, cx| {
@@ -49,7 +49,7 @@ impl Look {
             }
         })
         .detach();
-        Self { layer, eye: eye.clone(), settings: settings.clone() }
+        Self { layer, game_camera: game_camera.clone(), settings: settings.clone() }
     }
 }
 
@@ -58,7 +58,7 @@ impl Render for Look {
         let layer = self.layer.read(cx);
         let peeking = layer.peeking();
         let (label, role) = if peeking { (key::WORLD_LOOK_BACK, Role::Accent) } else { (key::WORLD_LOOK, Role::Neutral) };
-        let stand = layer.is_over() && self.eye.read(cx).sees() && self.settings.read(cx).prefs().world.on;
+        let stand = layer.is_over() && self.game_camera.read(cx).found() && self.settings.read(cx).prefs().world.on;
         if !peeking && !stand {
             return div().hidden();
         }
@@ -71,30 +71,31 @@ impl Render for Look {
 }
 
 pub(super) struct Camera {
-    eye: Entity<Eye>,
+    game_camera: Entity<GameCamera>,
     library: Entity<Library>,
     runs: Entity<Runs>,
-    trainers: Entity<Trainers>,
     settings: Entity<Settings>,
 }
 
 impl Camera {
     pub fn new(
-        eye: Entity<Eye>,
+        game_camera: Entity<GameCamera>,
         library: &Entity<Library>,
         runs: &Entity<Runs>,
         trainers: &Entity<Trainers>,
         settings: &Entity<Settings>,
         cx: &mut Context<Self>,
     ) -> Self {
-        redraw_on(&[&eye, library, runs, trainers, settings], cx);
-        Self { eye, library: library.clone(), runs: runs.clone(), trainers: trainers.clone(), settings: settings.clone() }
+        redraw_on(&[&game_camera, library, runs, trainers, settings], cx);
+        Self { game_camera, library: library.clone(), runs: runs.clone(), settings: settings.clone() }
     }
 
-    /// Of the game on screen.
-    fn state(&self, cx: &App) -> Key {
-        let live = self.runs.read(cx).live_game();
-        if live == self.library.read(cx).opened().map(|game| &game.id) { self.eye.read(cx).camera(cx) } else { key::OVERLAY_WORLD_WAITS }
+    fn state<'a>(&self, cx: &'a App) -> (Key, Option<&'a GameCamera>) {
+        if self.runs.read(cx).live_game() != self.library.read(cx).opened().map(|game| &game.id) {
+            return (key::OVERLAY_WORLD_WAITS, None);
+        }
+        let camera = self.game_camera.read(cx);
+        (camera.status_text(cx), Some(camera))
     }
 }
 
@@ -110,19 +111,14 @@ fn role(state: Key) -> Option<Role> {
 
 impl Render for Camera {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let live = self.runs.read(cx).live_game();
-        let game = self.library.read(cx).opened().map(|game| &game.id);
-        let eye = self.eye.read(cx);
-        let finds = game == live && eye.finds(cx);
+        let (state, camera) = self.state(cx);
+        let finds = camera.is_some_and(|camera| camera.can_find(cx));
         if !finds && !self.settings.read(cx).prefs().world.on {
             return div().hidden();
         }
         let tk = tokens(cx);
-        let state = self.state(cx);
         let lamp = role(state).map_or(tk.color.text_4, |role| tk.color.tone(role).base);
-        let told = eye
-            .behind()
-            .filter(|_| finds && eye.places(cx) && game.is_some_and(|id| self.trainers.read(cx).game_profile(id).behind.is_none()));
+        let told = camera.filter(|_| finds).and_then(|camera| camera.learned_player_distance(cx));
         let status = v_flex().min_w_0().child(explained(state, key::WORLD_FIND_HELP, cx)).children(told.map(|n| {
             let distance = tf(cx, key::OVERLAY_WORLD_BEHIND_TOLD, &[("n", Arg::Num(n.round().into()))]);
             text(Text::Meta, distance, cx).text_color(tk.color.text_3)
@@ -131,7 +127,7 @@ impl Render for Camera {
         let find = div().flex_none().when(finds, |place| {
             place.child(
                 button("world-camera", t(cx, key::OVERLAY_WORLD_FIND), Variant::Outline, Role::Neutral, Size::Sm, cx)
-                    .on_press(cx.listener(|camera, _, _, cx| camera.eye.update(cx, |eye, cx| eye.find(cx)))),
+                    .on_press(cx.listener(|camera, _, _, cx| camera.game_camera.update(cx, |game_camera, cx| game_camera.find(cx)))),
             )
         });
         bar(Edge::Top, cx).flex_none().px(tk.u(INSET)).py(tk.u(1.5)).child(setting_row(status, find, cx))
@@ -150,7 +146,7 @@ impl Sign {
 
 impl Render for Sign {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let state = self.0.read(cx).state(cx);
+        let (state, _) = self.0.read(cx).state(cx);
         let chip = div().id("world-sign");
         let Some(role) = role(state) else { return chip.hidden().into_any_element() };
         let tk = tokens(cx);

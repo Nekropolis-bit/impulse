@@ -24,7 +24,7 @@ use tweak_ui::{
     widgets::{Edge, bar, eyebrow, scroll_area, setting_row},
 };
 
-use super::{Board, BoardEvent, Images};
+use super::{Board, BoardEvent, markers::Images};
 use crate::{
     hotkeys::{GlobalCap, GlobalsChanged, Hotkeys, caption, hint},
     settings::Settings,

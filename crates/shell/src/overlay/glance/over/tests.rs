@@ -22,7 +22,7 @@ use crate::{
     hotkeys::Hotkeys,
     input::Input,
     library::Library,
-    overlay::{Dll, over::window_of, world::Eye},
+    overlay::{Dll, camera::GameCamera, over::window_of},
     run::Runs,
     setup::Setup,
     sources::Sources,
@@ -126,8 +126,8 @@ async fn made(paths: Paths, cx: &mut AsyncApp) -> Result<Made> {
         let layer = cx.new(|cx| Layer::new(&hotkeys, &runs, &settings, input, in_game.clone(), window, cx));
         let docks = cx.new(|_| Docks::load(&paths, DOCKS));
         let notes = cx.new(|cx| Notes::new(&layer, &docks, &TOASTS_DOCK, &maps, &runs, &settings, cx));
-        let eye = cx.new(|cx| Eye::new(&layer, (&runs, &trainers), &notes, &paths, cx));
-        let world = cx.new(|cx| WorldPins::new(&layer, &maps, (&runs, &trainers), &settings, &eye, &notes, cx));
+        let camera = cx.new(|cx| GameCamera::new(&layer, (&runs, &trainers), &notes, &paths, cx));
+        let world = cx.new(|cx| WorldPins::new(&layer, &maps, (&runs, &trainers), &settings, &camera, &notes, cx));
         let glance = cx.new(|cx| Glance::new(&layer, docks, maps, notes, &world, &settings, cx));
         out.set(Some((layer, in_game, glance)));
         cx.new(|_| Empty)

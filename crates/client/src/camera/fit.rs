@@ -83,7 +83,7 @@ impl Fitting {
     /// `held` goes on while the camera is about as near as it was: where an axis is near zero, a wrong sign may look even
     /// better. `None`: not enough seen, or the camera's world is not the trainer's.
     pub fn fit(&self, held: Option<Fit>) -> Option<Fit> {
-        if self.0.len() < LEAST {
+        if self.0.len() < LEAST || held.as_ref().is_some_and(|held| self.off(held) <= held.arm * SLACK) {
             return held;
         }
         let far = self.middle(|(_, camera)| length(camera.map(f64::from)));
@@ -107,8 +107,10 @@ impl Fitting {
 
     /// The median, which a few odd moments do not move: a teleport, a cutscene.
     fn middle(&self, of: impl Fn(&([f64; 3], [f32; 3])) -> f64) -> f64 {
-        let mut all: Vec<f64> = self.0.iter().map(of).collect();
-        all.sort_by(f64::total_cmp);
+        let mut all = [0.; KEPT];
+        let all = &mut all[..self.0.len()];
+        all.iter_mut().zip(&self.0).for_each(|(at, seen)| *at = of(seen));
+        all.sort_unstable_by(f64::total_cmp);
         all.get(all.len() / 2).copied().unwrap_or_default()
     }
 }
@@ -209,6 +211,26 @@ mod tests {
             assert!(step + 1 != LEAST || way(told) == Fit::all().next());
         }
         assert_eq!(way(told), Some(Fit { axes: [0, 1, 2], scale: [1., -1., 1.], arm: 0. }));
+    }
+
+    #[test]
+    fn a_held_fit_that_still_fits_is_kept_as_told() {
+        for fit in Fit::all() {
+            let fitting = walk(fit, fit.scale[0].abs());
+            let told = fitting.fit(None);
+            assert_eq!(fitting.fit(told), told, "{fit:?}");
+        }
+    }
+
+    #[test]
+    fn the_middle_of_a_full_window_ignores_the_odd_ones() {
+        let mut fitting = Fitting::default();
+        for step in 0..KEPT * 2 {
+            let off = if step % 3 == 0 { 9000. } else { step as f32 };
+            fitting.add([0.; 3], [off, 0., 0.]);
+        }
+        assert_eq!(fitting.0.len(), KEPT);
+        assert_eq!(fitting.middle(|(_, camera)| f64::from(camera[0])), 43.);
     }
 
     #[test]

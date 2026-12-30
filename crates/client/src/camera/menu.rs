@@ -86,8 +86,17 @@ impl Menu {
         if now.shown || turned(from) > (SWAY.0 + SWAY.1 * self.mouse).min(SWAY.2) || walked(from) > WALKED {
             (self.from, self.moves, self.mouse) = (Some(now.camera), 0, 0.);
         }
+        self.open()
+    }
+
+    pub fn open(&self) -> bool {
         let dead = self.moves >= DEAD.0 && self.mouse >= DEAD.1;
         self.shown == SHOWN || self.played >= PLAYED && dead
+    }
+
+    /// Losing the camera says nothing about a cursor that is still visible.
+    pub fn without_camera(&mut self, shown: bool) -> bool {
+        if shown && self.shown == SHOWN { true } else { self.add(None) }
     }
 }
 
@@ -187,6 +196,8 @@ mod tests {
         let mut game = Game::played();
         game.seen.shown = true;
         assert_eq!(game.run(9999, 0, 24., 0.), 9998);
+        assert!(game.menu.without_camera(true));
+        assert_eq!(game.run(10, 0, 24., 0.), 10);
         game.seen.shown = false;
         assert_eq!(game.run(1, 20, 24., 0.), 0);
         game.seen.shown = true;

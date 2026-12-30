@@ -74,6 +74,30 @@ impl Board {
             return;
         }
         self.content_mut(cx).delete_pin(id);
+        self.mark_deleted(id, cx);
+    }
+
+    pub(in crate::map) fn finish_mark(&mut self, id: &str, position: Option<[f64; 3]>, cx: &mut Context<Self>) -> bool {
+        let Some(map) = self.map.ready().filter(|_| self.saves) else { return false };
+        let next = match self.saved.finish_pin(id, map, position) {
+            Ok(next) => next,
+            Err(error) => {
+                log::warn!("pin not saved: {error:#}");
+                return false;
+            }
+        };
+        self.saved = Rc::new(next);
+        cx.emit(super::MapChange::Content);
+        cx.emit(BoardEvent::Edited);
+        if position.is_some() {
+            self.mark_moved(cx);
+        } else {
+            self.mark_deleted(id, cx);
+        }
+        true
+    }
+
+    fn mark_deleted(&mut self, id: &str, cx: &mut Context<Self>) {
         // Another pin's card, the sidebar's menu deleting this one, stays.
         if self.selected_mark().is_some_and(|open| **open == *id) {
             self.deselect(cx);

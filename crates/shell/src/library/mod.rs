@@ -300,6 +300,11 @@ impl Library {
         self.list.as_ref().map_or(&[], listing::Library::games)
     }
 
+    /// An unavailable pick still disambiguates a matching path on another drive.
+    pub fn local_game_ids(&self) -> impl Iterator<Item = &GameId> {
+        self.games().iter().map(|game| &game.id).chain(self.picked.games())
+    }
+
     pub fn game(&self, id: &GameId) -> Option<&Arc<Game>> {
         self.list.as_ref()?.game(id)
     }

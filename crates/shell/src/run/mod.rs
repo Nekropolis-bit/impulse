@@ -115,7 +115,7 @@ impl MapRun {
     pub fn tracker(&self, map: &Map) -> Option<&Entity<Tracker>> {
         match map.places {
             Places::Camera => Some(&self.eye),
-            Places::Trainer => self.located(),
+            Places::Trainer => self.location_tracker(),
         }
     }
 
@@ -124,14 +124,13 @@ impl MapRun {
         [Some(&self.eye), self.fitted.as_ref()].into_iter().flatten()
     }
 
-    /// The trainer that tells where the player is.
-    pub fn told(&self) -> Option<&Entity<Tracker>> {
+    pub fn trainer_tracker(&self) -> Option<&Entity<Tracker>> {
         self.trainer.as_ref()?.tracker.as_ref()
     }
 
-    /// Who tells where the player is in the trainer's coordinates.
-    pub fn located(&self) -> Option<&Entity<Tracker>> {
-        self.told().or(self.fitted.as_ref())
+    /// Trainer coordinates, from a trainer or a calibrated camera.
+    pub fn location_tracker(&self) -> Option<&Entity<Tracker>> {
+        self.trainer_tracker().or(self.fitted.as_ref())
     }
 }
 

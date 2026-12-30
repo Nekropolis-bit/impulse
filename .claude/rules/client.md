@@ -21,11 +21,12 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 
 ### Map state
 - A record's delete is a tombstone a later sync or import carries, never a removal; a removed pack is a tombstone first; an account import only adds. Change a pin only through `PinEdit`, `move_pin`, `place_pin`, `delete_pin`.
-- A user's pin is drawn at `UserPin::drawn_on`, never at its `at`: a tie may be mended after the pin was put, and a mended tie never rewrites pins, which sync.
+- A user's pin is drawn at `UserPin::drawn_on`; `position_on` gives its place only in the game that told it. Mending a tie never rewrites pins, which sync.
 - A pack is a layer, keyed `<pack id>/<id>` in memory, never written into My map's files; its file is replaced whole. `Pack::parse` runs wherever a pack is read, reads are bounded, and a media file is kept only if its bytes are its name's.
 - One writer per map across threads: `state::claim` (never waits); a board that holds the map merges in memory instead.
 - Sync merges, it never overwrites: each PC writes only its own bundle and merges the others' (last stamp wins, a delete at an equal one); a bundle of a newer `v` is left as it is; the `Cursor` moves on only after a merge is on disk. A file no map names leaves the store only after `GRACE_MS`, in a round that took everything whole.
-- The user's own maps and ties go as each PC's `own-<device>.json` (`map::own::wire`). A `GameId` holds a folder: another PC's is told by `GameId::same_anywhere`, never by equality.
+- The user's own maps and ties go as each PC's `own-<device>.json` (`map::own::wire`). Launcher ids travel across PCs. A picked path can match one imported owner by suffix only when unique here. Local owner evidence does not sync or disappear on forgetting a game.
+- Own map ids are never reused. A map tombstone wins even over a later rename and retires late records before sync counts their media. A missing definition is not a tombstone.
 - A map's first load takes over 0.7's folder or the older file whole; the older files are never written or removed. An export holds no account id.
 
 ### The game's camera

@@ -1,6 +1,7 @@
 //! The map's model: the open game's maps (its record's, then a linked or matched title's), the one chosen,
 //! loading it, and the live run both the map and the minimap follow.
 
+mod autofind;
 mod back;
 mod data;
 mod events;
@@ -13,6 +14,7 @@ mod pin_here;
 mod route;
 mod shared;
 mod sync;
+mod tie;
 mod world;
 
 use std::{
@@ -25,7 +27,7 @@ use blocking::unblock;
 use client::{
     Registry,
     library::GameId,
-    map::own::OwnMaps,
+    map::{autofind::Visits, own::OwnMaps},
     media::{self, Media},
     storage::Paths,
 };
@@ -51,6 +53,7 @@ use crate::{
 use back::Back;
 pub use events::{MapsEvent, Went};
 use route::Tracked;
+pub use tie::{FAR, TieStep};
 
 // A closed map keeps its pins this long, so opening it again soon is instant; later they are read from disk again.
 // While a trainer is live in its game, it keeps them until the run ends.
@@ -76,8 +79,7 @@ pub struct Maps {
     // The game whose maps are listed, and the one a trainer is live in.
     game: Option<GameId>,
     live: Option<GameId>,
-    // The record's offers and the title's; `offers` has the user's own maps after them.
-    native: Vec<MapOffer>,
+    // The linked or matched title's offers, for the open game only.
     discovered: Vec<MapOffer>,
     offers: Vec<MapOffer>,
     // The title whose offers `discovered` holds, and their locale.
@@ -100,6 +102,11 @@ pub struct Maps {
     back: Option<Back>,
     // The pin the player goes to; the boards hold it to draw.
     tracked: Option<Tracked>,
+    // The pins the player is at, for autofind.
+    visits: Visits,
+    _stay: Task<()>,
+    // As it was told last.
+    step: Option<TieStep>,
     camera: Option<Camera>,
     importing: Option<Task<()>>,
     _load: Task<()>,
@@ -126,7 +133,7 @@ impl Maps {
         cx.subscribe(sources, |maps, _, SourcesChanged { changed, .. }, cx| maps.sources_changed(changed, cx)).detach();
         // Whoever offers LINK A MAP reads the titles through `Maps`.
         cx.subscribe(&titles, |maps, _, _: &TitlesEvent, cx| {
-            maps.gather(cx);
+            maps.gather(false, cx);
             cx.notify();
         })
         .detach();
@@ -138,10 +145,12 @@ impl Maps {
         for board in [&board, &live_board] {
             board.update(cx, |_, cx| cx.observe_global::<MapScreen>(Board::look_changed).detach());
         }
+        cx.observe_global::<MapScreen>(Self::autofind_changed).detach();
         cx.subscribe(&live_board, Self::live_board_event).detach();
         cx.subscribe(&board, |_, _, change: &MapChange, cx| cx.emit(change.clone())).detach();
         cx.subscribe(&board, Self::board_event).detach();
         let own = OwnMaps::open(paths, &registry);
+        own.set_picks(library.read(cx).local_game_ids());
         let sources = (registry.clone(), own.clone());
         let live_map = cx.new(|cx| LiveMap::new(sources, live_board, board.clone(), Media::Tiles.dir(paths), paths, cx));
         Self {
@@ -158,7 +167,6 @@ impl Maps {
             tiles: Media::Tiles.dir(paths),
             game: None,
             live: None,
-            native: Vec::new(),
             discovered: Vec::new(),
             offers: Vec::new(),
             asked: None,
@@ -173,6 +181,9 @@ impl Maps {
             epoch: Arc::new(()),
             back: None,
             tracked: None,
+            visits: Visits::default(),
+            _stay: Task::ready(()),
+            step: None,
             camera: None,
             importing: None,
             _load: Task::ready(()),
@@ -197,13 +208,12 @@ impl Maps {
     }
 
     fn library_event(&mut self, _: Entity<Library>, event: &LibraryEvent, cx: &mut Context<Self>) {
-        if matches!(event, LibraryEvent::Listed) {
-            self.move_own(cx);
-        }
         // An import's progress changes no game.
-        if !matches!(event, LibraryEvent::Importing | LibraryEvent::ImportChanged) {
-            self.gather(cx);
+        if matches!(event, LibraryEvent::Importing | LibraryEvent::ImportChanged) {
+            return;
         }
+        let moved = matches!(event, LibraryEvent::Listed) && self.move_own(cx);
+        self.gather(moved, cx);
     }
 
     pub fn mapped(&self) -> bool {
@@ -290,7 +300,7 @@ impl Maps {
         if index != self.chosen {
             self.choose(index, cx);
         }
-        self.follow_minimap(cx);
+        self.follow_minimap(false, cx);
     }
 
     /// The board saves the map it lets go of.
@@ -363,8 +373,7 @@ impl Maps {
             self._load = Task::ready(());
             self.board.update(cx, |board, _| board.forget());
         }
-        self.live_map.update(cx, |live, cx| live.relocalize(cx));
-        self.gather(cx);
+        self.gather(true, cx);
     }
 
     fn keep_view(&mut self, cx: &mut Context<Self>) {
@@ -410,9 +419,10 @@ impl Maps {
         let live = self.runs.read(cx).live_game().cloned();
         if self.live != live {
             self.live = live;
+            self.visits = Visits::default();
             self.forget_later(cx);
         }
-        self.follow_minimap(cx);
+        self.follow_minimap(false, cx);
         self.reconcile(cx);
     }
 

@@ -10,11 +10,11 @@ use anyhow::Result;
 use client::{
     Registry,
     library::GameId,
-    map::{own::OwnMaps, route::Course},
+    map::{Place, own::OwnMaps, plane, route::Course, state::UserPin, world::ChosenPins},
     storage::{Paths, Stored},
 };
 use gpui_kit::{App, AppContext, AsyncApp, Context, Entity, EntityId, EventEmitter, SharedString, Subscription, Task, WeakEntity};
-use model::{Locale, MapOffer, Ref};
+use model::{Frame, Locale, Map, MapOffer, Point, Ref};
 use serde::{Deserialize, Serialize};
 
 use super::board::{Board, BoardEvent, Pinned, show};
@@ -83,9 +83,13 @@ pub struct LiveMap {
     prefer: Option<Ref>,
     // The player's place on the map is known now: not in menus and loading screens.
     placed: bool,
+    // Why the player is followed.
+    shown: bool,
+    finds: bool,
     zoom: f64,
     // The pins last standing in the game.
-    around: RefCell<standing::Stood>,
+    chosen: RefCell<ChosenPins>,
+    pin_names: RefCell<Vec<SharedString>>,
     // The map's tracker.
     _tracked: Option<(EntityId, Subscription)>,
     _load: Task<()>,
@@ -112,7 +116,8 @@ impl LiveMap {
         .detach();
         cx.subscribe(&board, |live, board, event: &BoardEvent, cx| {
             if event.changes_places() {
-                live.around.get_mut().forget();
+                live.chosen.get_mut().forget();
+                live.pin_names.get_mut().clear();
             }
             match event {
                 BoardEvent::Installed { .. } => {
@@ -142,8 +147,11 @@ impl LiveMap {
             offers: Vec::new(),
             prefer: None,
             placed: false,
+            shown: false,
+            finds: false,
             zoom,
-            around: RefCell::default(),
+            chosen: RefCell::default(),
+            pin_names: RefCell::default(),
             _tracked: None,
             _load: Task::ready(()),
             _save: Task::ready(()),
@@ -152,7 +160,10 @@ impl LiveMap {
 
     /// The map is up and can place the player.
     pub fn ready(&self, cx: &App) -> bool {
-        matches!(&self.board.read(cx).map, Load::Ready(map) if map.finds_player())
+        let board = self.board.read(cx);
+        // An unfinished tie places nobody. An own map begins once the camera is found.
+        let places = |map: &Rc<Map>| map.finds_player() && (map.tied_to.is_none() || map.frame.is_some());
+        board.tracker().is_some() && board.map.ready().is_some_and(places)
     }
 
     /// Known only while some map follows the player.
@@ -161,17 +172,35 @@ impl LiveMap {
     }
 
     /// While shown over the game, the minimap follows the player closely.
-    pub fn set_shown(&self, shown: bool, cx: &mut App) {
-        self.board.update(cx, |board, cx| board.set_open(shown, cx));
+    pub fn set_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
+        self.shown = shown;
+        self.watch(cx);
     }
 
-    pub(super) fn set_run(&mut self, run: Option<LiveRun>, cx: &mut Context<Self>) {
+    /// Autofind follows the player with nothing shown too.
+    pub(super) fn set_finds(&mut self, finds: bool, cx: &mut Context<Self>) {
+        if self.finds != finds {
+            self.finds = finds;
+            self.watch(cx);
+        }
+    }
+
+    fn watch(&self, cx: &mut Context<Self>) {
+        let open = self.shown || self.finds;
+        self.board.update(cx, |board, cx| board.set_open(open, cx));
+    }
+
+    /// `reselect`: another content language or another tie, so the search for a map that places the player starts over
+    /// even with the same offers.
+    pub(super) fn set_run(&mut self, run: Option<LiveRun>, reselect: bool, cx: &mut Context<Self>) {
         let Some(LiveRun { game, offers, run }) = run else {
             // No run followed, none to follow: an unrelated event leaves the board as it is.
             if !self.board.read(cx).running() && self.offers.is_empty() {
                 return;
             }
             (self.offers, self.placed, self._tracked, self._load) = (Vec::new(), false, None, Task::ready(()));
+            self.chosen.get_mut().forget();
+            self.pin_names.get_mut().clear();
             self.nearby.update(cx, |nearby, cx| nearby.dismiss(cx));
             self.board.update(cx, |board, cx| {
                 board.forget();
@@ -184,7 +213,7 @@ impl LiveMap {
             self.track(cx);
         }
         let game = Some(game);
-        if (&game, &offers) != (&self.game, &self.offers) {
+        if reselect || (&game, &offers) != (&self.game, &self.offers) {
             (self.game, self.offers) = (game, offers);
             self.load(cx);
         }
@@ -239,13 +268,6 @@ impl LiveMap {
     pub(super) fn sources_changed(&mut self, changed: &[model::SourceId], cx: &mut Context<Self>) {
         if self.board.read(cx).id().is_some_and(|id| changed.contains(id.source())) {
             self.board.update(cx, |board, _| board.forget());
-            self.load(cx);
-        }
-    }
-
-    /// Another content language: the search for a map that places the player starts over in it.
-    pub(super) fn relocalize(&mut self, cx: &mut Context<Self>) {
-        if !self.offers.is_empty() {
             self.load(cx);
         }
     }
@@ -323,6 +345,20 @@ impl LiveMap {
     }
 }
 
+/// Measure from the game position, which can differ from the point a catalog draws.
+fn candidates<'a>(
+    map: &'a Map,
+    frame: &Frame,
+    mine: impl Iterator<Item = &'a UserPin>,
+    heightless: bool,
+) -> impl Iterator<Item = (Point, Place)> {
+    let pins = map.pins.iter().enumerate().map(|(i, pin)| (pin.at, pin.position, Place::Map(i)));
+    let marks = mine.map(move |pin| (plane(pin.at), pin.position_on(map), Place::Mine(pin.id.clone())));
+    pins.chain(marks)
+        .filter(move |(_, position, _)| heightless || position.is_some())
+        .map(move |(at, position, place)| (frame.lies(at, position), place))
+}
+
 /// `map`'s offer first, the rest in order.
 pub(super) fn put_first(offers: &mut [MapOffer], map: Option<&Ref>) {
     if let Some(at) = offers.iter().position(|offer| Some(&offer.id) == map) {
@@ -331,16 +367,17 @@ pub(super) fn put_first(offers: &mut [MapOffer], map: Option<&Ref>) {
 }
 
 /// `to` shows the map `from` just installed: it takes the same copy.
-fn share(from: &Entity<Board>, to: &Entity<Board>, cx: &mut App) {
+pub(super) fn share(from: &Entity<Board>, to: &Entity<Board>, cx: &mut App) -> bool {
     let from = from.read(cx);
     let target = to.read(cx);
     if from.asked().is_none() || from.asked() != target.asked() {
-        return;
+        return false;
     }
-    let Some(shared) = from.shared() else { return };
+    let Some(shared) = from.shared() else { return false };
     if !target.map.ready().is_some_and(|map| Rc::ptr_eq(map, &shared.map)) {
         to.update(cx, |board, cx| board.share(shared, cx));
     }
+    true
 }
 
 /// Loads `offers` in order until one can place the player; none can: the last is let go of.
@@ -369,4 +406,37 @@ async fn load(
     }
     board.update(cx, |board, _| board.forget())?;
     live.update(cx, |_, cx| cx.notify())
+}
+
+#[cfg(test)]
+mod tests {
+    use client::map::state::Saved;
+    use model::Places;
+
+    use super::*;
+    use crate::map::fixture::{blank, pin};
+
+    #[test]
+    fn live_candidates_project_only_this_games_positions_and_skip_missing_heights_on_request() {
+        let a = Map { places: Places::Camera, tied_to: Some("a".into()), ..blank() };
+        let mut b = Map { places: Places::Camera, tied_to: Some("b".into()), ..blank() };
+        let mut saved = Saved::default();
+        let at = Point { x: 0.5, y: 0.5 };
+        let foreign = saved.add_pin(at, Some((&a, [0.5, 7., 0.5])), String::new(), None);
+        let local = saved.add_pin(at, Some((&b, [0.5, 4., 0.5])), String::new(), None);
+        b.pins = vec![pin(0.1, 0.2); 5000];
+        b.pins[0].position = Some([0.25, 8., 0.5]);
+        b.frame.as_mut().unwrap().origin.x = 0.25;
+        let frame = b.frame.as_ref().unwrap();
+        let visited = std::cell::Cell::new(0);
+        let mine = saved.pins().inspect(|_| visited.set(visited.get() + 1));
+        let mut pins = candidates(&b, frame, mine, false);
+        assert_eq!(pins.next(), Some((at, Place::Map(0))));
+        assert_eq!(visited.get(), 0);
+        assert_eq!(pins.next(), Some((Point { x: 0.75, y: 0.5 }, Place::Mine(local))));
+        assert_eq!(pins.next(), None);
+        assert_eq!(visited.get(), 2);
+        let mut all = candidates(&b, frame, saved.pins(), true);
+        assert_eq!(all.nth(5000), Some((at, Place::Mine(foreign))));
+    }
 }

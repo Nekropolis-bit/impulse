@@ -26,13 +26,14 @@ use mods::Mods;
 
 use super::{
     Layer, Pressed,
+    camera::GameCamera,
     cards::{keys::KeysBar, nearby::NearbyToast, notes::Notes, track::TrackStrip},
     docks::{Docks, Tweaks},
     glance::Glance,
     in_game::InGame,
     layout::{DOCKS, MAP_DOCK, MINIMAP, MODS, MODS_DOCK, NEARBY, TOASTS, TOASTS_DOCK, TRACKING},
     warning::{Closed, Warning},
-    world::{Eye, WorldPins},
+    world::WorldPins,
 };
 use crate::{
     cheats::{CheatList, EditorClosed},
@@ -101,7 +102,6 @@ pub struct Hud {
     keys: Entity<KeysBar>,
     // The HUD window over the game while Impulse is behind it.
     _glance: Entity<Glance>,
-    world: Entity<WorldPins>,
     // PIN HERE's shots hide its layers.
     in_game: Entity<InGame>,
     warning: Entity<Warning>,
@@ -123,17 +123,17 @@ impl Hud {
         let docks = cx.new(|_| Docks::load(paths, &DOCKS));
         let live_map = maps.read(cx).live_map().clone();
         let notes = cx.new(|cx| Notes::new(&layer, &docks, &TOASTS_DOCK, &maps, &runs, &settings, cx));
-        let eye = cx.new(|cx| Eye::new(&layer, (&runs, &trainers), &notes, paths, cx));
-        let world = cx.new(|cx| WorldPins::new(&layer, &maps, (&runs, &trainers), &settings, &eye, &notes, cx));
+        let game_camera = cx.new(|cx| GameCamera::new(&layer, (&runs, &trainers), &notes, paths, cx));
+        let world = cx.new(|cx| WorldPins::new(&layer, &maps, (&runs, &trainers), &settings, &game_camera, &notes, cx));
         let glance = cx.new(|cx| Glance::new(&layer, docks.clone(), maps.clone(), notes, &world, &settings, cx));
         let minimap = cx.new(|cx| Minimap::new(live_map.clone(), cx));
         let nearby = cx.new(|cx| NearbyToast::new(maps.clone(), layer.clone(), true, cx));
         let track = cx.new(|cx| TrackStrip::new(maps.clone(), layer.clone(), true, cx));
-        let keys = cx.new(|cx| KeysBar::new(world.clone(), true, cx));
+        let keys = cx.new(|cx| KeysBar::new(world, true, cx));
         let warning = cx.new(|_| Warning::new(settings.clone()));
         let gear = Gear::new(&hotkeys, cx);
-        let look = cx.new(|cx| map::Look::new(layer.clone(), &eye, &settings, cx)).into();
-        let camera = cx.new(|cx| map::Camera::new(eye, &library, &runs, &trainers, &settings, cx));
+        let look = cx.new(|cx| map::Look::new(layer.clone(), &game_camera, &settings, cx)).into();
+        let camera = cx.new(|cx| map::Camera::new(game_camera, &library, &runs, &trainers, &settings, cx));
         let sign = cx.new(|cx| map::Sign::new(camera.clone(), cx)).into();
         let works = in_game.clone();
         let works = Rc::new(move |game: Option<&GameId>, cx: &App| works.read(cx).works(game, cx));
@@ -164,7 +164,6 @@ impl Hud {
             track,
             keys,
             _glance: glance,
-            world,
             in_game,
             warning,
             gear,
@@ -251,23 +250,18 @@ impl Hud {
 
     fn pressed(&mut self, global: Global, window: &mut Window, cx: &mut Context<Self>) {
         match global {
-            // The layer runs its own key.
-            Global::Overlay => {}
             Global::Minimap => self.minimap_key(cx),
             Global::ZoomIn => self.maps.update(cx, |maps, cx| maps.zoom_minimap(ZOOM_STEP, cx)),
             Global::ZoomOut => self.maps.update(cx, |maps, cx| maps.zoom_minimap(-ZOOM_STEP, cx)),
             Global::Pins => self.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.world.on = !prefs.world.on, cx)),
             Global::PinHere => self.pin_here(false, cx),
             Global::PinShot => self.pin_here(true, cx),
-            Global::PinThere => self.world.update(cx, |world, cx| world.aim(cx)),
-            Global::PinPut => self.world.update(cx, |world, cx| world.put_there(cx)),
-            Global::PinWheel => self.world.update(cx, |world, cx| world.open_wheel(cx)),
             Global::MarkNearby => self.maps.update(cx, |maps, cx| maps.mark_nearby(cx)),
             Global::ShowNearby => self.show_nearby(window, cx),
             Global::TeleportNearby => self.maps.update(cx, |maps, cx| maps.teleport_nearby(cx)),
             Global::TeleportBack => self.maps.update(cx, |maps, cx| maps.teleport_back(cx)),
             Global::TrackNext => self.maps.update(cx, |maps, cx| maps.track_next(cx)),
-            action => self.world.update(cx, |world, cx| world.press(action, cx)),
+            _ => {}
         }
     }
 

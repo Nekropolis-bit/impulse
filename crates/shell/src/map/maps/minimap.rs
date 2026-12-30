@@ -2,35 +2,28 @@
 
 use client::library::GameId;
 use gpui_kit::{App, Context};
-use model::MapOffer;
 
-use super::{LiveRun, Maps, put_first};
+use super::{LiveRun, Maps, offers::Listing, put_first};
 
 impl Maps {
-    /// The live map follows the live run while the minimap, the nearby toast or the tracking strip is wanted, or its pins
-    /// stand in the game (`set_standing`).
+    /// The live map follows the live run while the minimap, the nearby toast or the tracking strip is wanted, its pins
+    /// stand in the game (`set_standing`), or pins are found by coming up to them.
     pub fn set_wanted(&mut self, minimap: bool, nearby: bool, tracking: bool, cx: &mut Context<Self>) {
         self.docked = minimap || nearby || tracking;
         self.live_map.update(cx, |live, cx| live.set_nearby(nearby, cx));
-        self.follow_minimap(cx);
+        self.follow_minimap(false, cx);
     }
 
     /// `game` has maps that may place its player: its record's, or those the user made or tied to it.
     pub fn minimapped(&self, game: &GameId, cx: &App) -> bool {
-        self.library.read(cx).game(game).is_some_and(|game| !game.maps().is_empty()) || self.own.any_of(game)
-    }
-
-    /// Those tied first: a map of the user's own always finds the player. In the revision known last.
-    fn placed_by_user(&self, game: &GameId) -> Vec<MapOffer> {
-        let listed = |bound: MapOffer| self.offers.iter().find(|offer| offer.id == bound.id).cloned().unwrap_or(bound);
-        self.own.bound_of(game).into_iter().map(listed).chain(self.own.of(game)).collect()
+        !self.native(game, cx).is_empty() || self.own.has_live_map(game, &self.registry)
     }
 
     /// Whether its pins stand in the game's own world.
     pub fn set_standing(&mut self, on: bool, cx: &mut Context<Self>) {
         if self.standing != on {
             self.standing = on;
-            self.follow_minimap(cx);
+            self.follow_minimap(false, cx);
         }
     }
 
@@ -41,15 +34,17 @@ impl Maps {
         }
     }
 
-    /// The game's own maps need the player's place in the trainer's coordinates, the user's nothing.
-    pub(super) fn follow_minimap(&mut self, cx: &mut Context<Self>) {
-        let live = self.runs.read(cx).live_run().filter(|_| self.docked || self.standing);
+    /// Placement and locale changes can invalidate a map without changing the offers.
+    pub(super) fn follow_minimap(&mut self, reselect: bool, cx: &mut Context<Self>) {
+        let live = self.runs.read(cx).live_run().filter(|_| self.docked || self.standing || Self::autofinds(cx));
         let run = live.and_then(|(game, run)| {
-            let mut offers = if run.located().is_some() { self.library.read(cx).game(game)?.maps().to_vec() } else { Vec::new() };
-            offers.extend(self.placed_by_user(game));
+            let mut offers = self.offers_for(game, Listing::Live { located: run.location_tracker().is_some() }, cx);
             put_first(&mut offers, self.trainers.read(cx).game_profile(game).map().as_ref());
             (!offers.is_empty()).then(|| LiveRun { game: game.clone(), offers, run })
         });
-        self.live_map.update(cx, |live, cx| live.set_run(run, cx));
+        self.live_map.update(cx, |live, cx| {
+            live.set_finds(Self::autofinds(cx), cx);
+            live.set_run(run, reselect, cx);
+        });
     }
 }

@@ -32,6 +32,8 @@ pub struct Map {
     pub places: Places,
     /// `None`: the map cannot place the player.
     pub frame: Option<Frame>,
+    /// Whose camera the user tied it by, the same on every PC. `None`: nobody had to, its positions are those of its one game.
+    pub tied_to: Option<String>,
     /// The trainer moves the player to a pin's `position`; to a plane point only with a `frame`.
     pub teleport: bool,
     /// Still being worked on: pins may be missing or move.
@@ -272,6 +274,7 @@ mod tests {
             labels: Vec::new(),
             places: Places::Trainer,
             frame: None,
+            tied_to: None,
             teleport: false,
             unfinished: false,
         };

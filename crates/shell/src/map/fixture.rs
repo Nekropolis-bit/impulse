@@ -13,6 +13,7 @@ pub fn blank() -> Map {
         labels: vec![],
         frame: Some(Frame::straight([0, 2, 1], Point { x: 0., y: 0. }, (1., 1.))),
         places: Places::Trainer,
+        tied_to: None,
         teleport: false,
         unfinished: false,
     }

@@ -10,21 +10,16 @@ use tweak_ui::{
 
 use crate::{
     hotkeys::{caption, pin_action},
-    overlay::world::WorldPins,
+    overlay::{
+        wheel_layout::{INNER, OUTER, SIDE, Sector, sectors},
+        world::WorldPins,
+    },
     ui::{assets::Icon, key, redraw_on, text::t},
 };
 
-/// With room for its outline.
-pub(in crate::overlay) const SIDE: f32 = 260.;
-/// Of the ring.
-pub(in crate::overlay) const OUTER: f32 = 126.;
-pub(in crate::overlay) const INNER: f32 = 48.;
-/// Of the words, from the middle.
-const WORDS: f32 = 87.;
+const WORDS: f32 = (INNER + OUTER) / 2.;
 const WIDE: f32 = 78.;
 const TALL: f32 = 40.;
-/// What a part leaves free on each side, as wide all along it.
-const GAP: f32 = 2.;
 
 pub(in crate::overlay) struct WheelCard(Entity<WorldPins>);
 
@@ -35,18 +30,16 @@ impl WheelCard {
     }
 }
 
-/// From the middle of `bounds`, `turn` degrees from the top.
-fn at(bounds: Bounds<Pixels>, radius: f32, turn: f32) -> Point<Pixels> {
-    let (sin, cos) = turn.to_radians().sin_cos();
-    bounds.center() + point(px(sin * radius), px(-cos * radius))
+fn at(center: Point<Pixels>, radius: f32, turn: f32) -> Point<Pixels> {
+    let (sin, cos) = turn.sin_cos();
+    center + point(px(sin * radius), px(-cos * radius))
 }
 
-/// A part of the ring, `half` its middle's way to each side; one of 180 has no sides.
-fn ring(mut path: PathBuilder, bounds: Bounds<Pixels>, turn: f32, half: f32) -> PathBuilder {
-    let whole = half >= 180.;
+fn ring(mut path: PathBuilder, bounds: Bounds<Pixels>, sector: Sector) -> PathBuilder {
+    let (turn, whole) = (sector.center, sector.whole());
     let mut arc = |radius: f32, onward: f32| {
-        let side = if whole { half } else { half - (GAP / radius).asin().to_degrees() };
-        let from = at(bounds, radius, turn - side * onward);
+        let side = sector.half_at(radius);
+        let from = at(bounds.center(), radius, turn - side * onward);
         if whole || onward > 0. {
             path.move_to(from)
         } else {
@@ -54,7 +47,7 @@ fn ring(mut path: PathBuilder, bounds: Bounds<Pixels>, turn: f32, half: f32) -> 
         }
         // In two: one arc cannot go all the way round.
         for turn in [turn, turn + side * onward] {
-            path.arc_to(point(px(radius), px(radius)), px(0.), false, onward > 0., at(bounds, radius, turn));
+            path.arc_to(point(px(radius), px(radius)), px(0.), false, onward > 0., at(bounds.center(), radius, turn));
         }
         if whole || onward < 0. {
             path.close();
@@ -69,11 +62,9 @@ impl Render for WheelCard {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let place = div().relative().size(px(SIDE));
         let world = self.0.read(cx);
-        let Some((wheel, sight)) = world.wheel().zip(world.sight()) else { return place };
+        let Some((wheel, hints)) = world.wheel().zip(world.hints()) else { return place };
         let tk = tokens(cx);
-        let share = 360. / sight.can.len() as f32;
-        let parts = sight.can.iter().enumerate().map(|(slot, &(global, does))| {
-            let turn = slot as f32 * share;
+        let parts = sectors(hints.can.len()).zip(&hints.can).map(|(sector, &(global, does))| {
             let (label, glyph) = pin_action(global);
             let glyph = if does == key::WORLD_UNFOUND { Icon::Undo } else { glyph };
             let does = if does == caption(global) { label } else { does };
@@ -86,17 +77,17 @@ impl Render for WheelCard {
                 |_, _, _| {},
                 move |bounds, _, window, _| {
                     for (path, color) in [(PathBuilder::fill(), fill), (PathBuilder::stroke(px(1.)), line)] {
-                        if let Ok(path) = ring(path, bounds, turn, share / 2.).build() {
+                        if let Ok(path) = ring(path, bounds, sector).build() {
                             window.paint_path(path, color);
                         }
                     }
                 },
             );
-            let (sin, cos) = turn.to_radians().sin_cos();
+            let center = at(point(px(SIDE / 2.), px(SIDE / 2.)), WORDS, sector.center);
             let words = v_flex()
                 .absolute()
-                .left(px(SIDE / 2. + sin * WORDS - WIDE / 2.))
-                .top(px(SIDE / 2. - cos * WORDS - TALL / 2.))
+                .left(center.x - px(WIDE / 2.))
+                .top(center.y - px(TALL / 2.))
                 .w(px(WIDE))
                 .h(px(TALL))
                 .items_center()

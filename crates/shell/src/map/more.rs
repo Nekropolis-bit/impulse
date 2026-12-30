@@ -32,10 +32,9 @@ use crate::{
         anchor,
         assets::Icon,
         dialog::ask,
-        input::{form_input, trimmed},
+        input::form_input,
         key,
         menu::menu_title,
-        redraw_on,
         text::{t, text as said, tf},
     },
 };
@@ -61,9 +60,9 @@ pub struct More {
     docked: bool,
     // Whose menu it is.
     stage: WeakEntity<Stage>,
-    // The name of a map of the user's own, and which it is.
+    // The name of a map of the user's own, and which it is with the name the field was last filled with.
     name: Entity<InputState>,
-    named: Option<Ref>,
+    named: Option<(Ref, String)>,
 }
 
 impl EventEmitter<MapEvent> for More {}
@@ -83,8 +82,12 @@ impl More {
         })
         .detach();
         cx.subscribe(&board, Self::board_event).detach();
-        // IMPORT FROM waits while an import is on its way.
-        redraw_on(&[&maps], cx);
+        // IMPORT FROM waits while an import is on its way; a rename from another PC reaches the name field.
+        cx.observe_in(&maps, window, |more, _, window, cx| {
+            more.show_name(window, cx);
+            cx.notify();
+        })
+        .detach();
         Self {
             maps,
             board,
@@ -105,20 +108,33 @@ impl More {
         window.focus(&self.fallback, cx);
     }
 
-    /// Of the map the field was filled for: another tab may be open by now.
-    fn rename(&self, cx: &mut Context<Self>) {
-        if let (Some(map), Some(name)) = (&self.named, trimmed(&self.name, cx)) {
-            self.maps.update(cx, |maps, cx| maps.rename_own(map, &name, cx));
-        }
+    /// Of the map the field was filled for: another tab may be open by now. An untouched field keeps nothing, so a name
+    /// it still shows from before a rename elsewhere does not undo that rename.
+    fn rename(&mut self, cx: &mut Context<Self>) {
+        let Some((map, filled)) = &mut self.named else { return };
+        let Some(name) = edited(&self.name.read(cx).value(), filled) else { return };
+        filled.clone_from(&name);
+        let map = map.clone();
+        self.maps.update(cx, |maps, cx| maps.rename_own(&map, &name, cx));
     }
 
     fn show_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let own = self.maps.read(cx).chosen_own().cloned();
-        let id = own.as_ref().map(|offer| offer.id.clone());
-        if self.named != id {
-            self.named = id;
-            let name = own.map_or_else(String::new, |offer| offer.name);
-            self.name.update(cx, |field, cx| field.set_value(name, window, cx));
+        let own = self.maps.read(cx).chosen_own();
+        let value = match (&mut self.named, own) {
+            (None, None) => return,
+            (Some((id, filled)), Some(offer)) if *id == offer.id => {
+                if *filled == offer.name {
+                    return;
+                }
+                refilled(&self.name.read(cx).value(), filled, &offer.name)
+            }
+            (named, own) => {
+                *named = own.map(|offer| (offer.id.clone(), offer.name.clone()));
+                Some(own.map_or_else(String::new, |offer| offer.name.clone()))
+            }
+        };
+        if let Some(value) = value {
+            self.name.update(cx, |field, cx| field.set_value(value, window, cx));
         }
     }
 
@@ -375,5 +391,42 @@ pub(super) fn abilities(board: &Board) -> (bool, bool, bool) {
     match &board.map {
         Load::Ready(map) => (board.tracks(map), board.teleports(map), board.lifts(map)),
         _ => (false, false, false),
+    }
+}
+
+/// What the field shows once the map is named `name` elsewhere: an untouched field takes it, a draft stays.
+fn refilled(typed: &str, filled: &mut String, name: &str) -> Option<String> {
+    if typed.trim() != filled || filled == name {
+        return None;
+    }
+    name.clone_into(filled);
+    Some(filled.clone())
+}
+
+/// The name the user typed over the one the field was filled with, if any.
+fn edited(typed: &str, filled: &str) -> Option<String> {
+    Some(typed.trim()).filter(|name| !name.is_empty() && *name != filled).map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rename_elsewhere_refreshes_an_untouched_name_and_keeps_a_draft() {
+        let mut filled = String::from("Old");
+        assert_eq!(refilled("Old", &mut filled, "Old"), None);
+        assert_eq!(refilled("Old ", &mut filled, "New").as_deref(), Some("New"));
+        assert_eq!(refilled("Draft", &mut filled, "Draft"), None);
+        assert_eq!(refilled("Draft", &mut filled, "Elsewhere"), None);
+        assert_eq!(edited("Draft", &filled).as_deref(), Some("Draft"));
+    }
+
+    #[test]
+    fn only_a_typed_name_is_kept() {
+        assert_eq!(edited("Old", "Old"), None, "a stale untouched value must not undo a rename elsewhere");
+        assert_eq!(edited("  ", "Old"), None);
+        assert_eq!(edited(" Draft ", "Old").as_deref(), Some("Draft"));
+        assert_eq!(edited("New", "New"), None, "kept once: Enter then Blur");
     }
 }

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use gpui_kit::{ImageId, RenderImage, SharedString};
+use model::Sprite;
 use rustc_hash::FxHashMap as HashMap;
 
 /// All of it goes into the game with each new part, so it begins low and grows.
@@ -13,8 +14,7 @@ const GAP: u32 = 1;
 
 #[derive(PartialEq, Eq, Hash)]
 pub(super) enum Key {
-    /// Of a pin.
-    Piece(ImageId),
+    Image(ImageId),
     /// The ways a moved pin goes, by their keys.
     Road([Option<SharedString>; 6]),
     /// What to hold for the keys.
@@ -28,10 +28,15 @@ pub(super) struct Part {
 }
 
 impl Part {
-    /// Without what is `under` its neighbours on the left and on the right.
-    pub fn inner(self, under: u16) -> Self {
+    /// Without what goes under its neighbours on the left and on the right.
+    pub fn without(self, overlap: u16) -> Self {
         let ([left, top], [width, height]) = (self.corner, self.size);
-        Self { corner: [left + under, top], size: [width - 2 * under, height] }
+        Self { corner: [left + overlap, top], size: [width - 2 * overlap, height] }
+    }
+
+    /// `anchor`: what of it lies on the place.
+    pub fn sprite(self, anchor: [i16; 2]) -> Sprite {
+        Sprite { corner: self.corner, size: self.size, anchor }
     }
 }
 
@@ -64,6 +69,10 @@ impl Atlas {
         part
     }
 
+    pub fn image(&mut self, image: Arc<RenderImage>) -> Option<Part> {
+        self.part(Key::Image(image.id), || Some(image))
+    }
+
     /// All of it, when a part came since.
     pub fn fresh(&mut self) -> Option<Vec<u8>> {
         std::mem::take(&mut self.changed).then(|| self.bgra.clone())
@@ -74,8 +83,7 @@ impl Atlas {
         !self.changed
     }
 
-    /// Without a key: for what is put once.
-    pub fn put(&mut self, image: &RenderImage) -> Option<Part> {
+    fn put(&mut self, image: &RenderImage) -> Option<Part> {
         let (width, height) = (image.size(0).width.0 as u32, image.size(0).height.0 as u32);
         if self.at.0 + width + GAP > self.size.0 {
             (self.at, self.tall) = ((GAP, self.at.1 + self.tall + GAP), 0);

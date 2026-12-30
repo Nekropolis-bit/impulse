@@ -3,7 +3,7 @@
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
-use super::{File, OwnMaps};
+use super::{File, Ground, OwnMaps};
 use crate::map::state::{MAX_STAMP, Record, merge_records};
 
 /// The wire's format: a document of a newer one is left as it is.
@@ -19,7 +19,7 @@ struct Wire {
 impl Wire {
     fn parse(document: &[u8]) -> Result<Self> {
         let wire: Self = serde_json::from_slice(document)?;
-        let stamps = wire.file.maps.iter().map(Record::updated).chain(wire.file.bound.iter().map(Record::updated));
+        let stamps = wire.file.maps.iter().map(Record::updated).chain(wire.file.ties.iter().map(Record::updated));
         ensure!(stamps.max() <= Some(MAX_STAMP), "a record of an odd stamp");
         Ok(wire)
     }
@@ -33,7 +33,8 @@ pub fn readable(document: &[u8]) -> Result<()> {
 impl OwnMaps {
     /// What this PC holds, for its others; empty when that is nothing.
     pub fn document(&self) -> Vec<u8> {
-        let file = File::clone(&self.0.lock());
+        let mut file = File::clone(&self.file.lock());
+        file.local_picks.clear();
         if file == File::default() {
             return Vec::new();
         }
@@ -43,10 +44,12 @@ impl OwnMaps {
     /// Takes in the other PCs' `documents`; whether anything here changed.
     pub fn merge(&self, documents: &[Vec<u8>]) -> Result<bool> {
         let wires = documents.iter().map(|document| Wire::parse(document)).collect::<Result<Vec<_>>>()?;
-        let mut kept = self.0.lock();
+        let mut kept = self.file.lock();
         let mut file = File::clone(&kept);
         wires.into_iter().for_each(|wire| file.merge(wire.file));
         if file == **kept {
+            // A change whose save failed is in `document`: it is acknowledged only once it is on disk.
+            kept.try_flush()?;
             return Ok(false);
         }
         kept.try_edit(|kept| *kept = file)?;
@@ -60,12 +63,15 @@ impl File {
         // Two PCs may have begun one map: where it began first it stays, whoever named it last.
         for their in &mut theirs.maps {
             if let Some(our) = self.maps.iter_mut().find(|our| our.id == their.id) {
-                let first = [our.ground, their.ground].into_iter().flatten().min_by_key(|ground| ground.begun);
+                let first = [our.ground, their.ground].into_iter().flatten().min_by(Ground::compare);
                 (our.ground, their.ground) = (first, first);
+                // A map id is never reused. An offline rename cannot undo its deletion.
+                our.deleted |= their.deleted;
+                their.deleted = our.deleted;
             }
         }
         merge_records(&mut self.maps, &theirs.maps);
-        merge_records(&mut self.bound, &theirs.bound);
+        merge_records(&mut self.ties, &theirs.ties);
     }
 }
 
@@ -116,44 +122,64 @@ mod tests {
         assert_eq!((names(&a, &here), a.of(&here)), (vec!["Cellar".to_owned()], b.of(&there)));
         assert!(!b.begin(&cave, &camera([900., 0., 0.])), "it began on the other");
 
-        a.delete(&cave);
+        assert!(a.delete(&cave));
+        assert!(b.rename(&cave, "Offline") && b.rename(&cave, "Vault"));
         exchange(&a, &b);
-        assert!(names(&b, &there).is_empty() && !b.has(&cave));
+        assert!(names(&b, &there).is_empty() && b.deleted(&cave) && a.deleted(&cave));
         assert!(names(&open(&b_paths), &there).is_empty(), "and it is on disk");
     }
 
     #[test]
-    fn a_map_begun_on_two_pcs_lies_where_it_began_first() {
-        let (a_paths, b_paths, registry) = (temp_paths(), temp_paths(), Registry::default());
-        let (a, b) = (OwnMaps::open(&a_paths, &registry), OwnMaps::open(&b_paths, &registry));
-        let cave = a.create(&game("d:/x"), "Cave");
-        exchange(&a, &b);
-        a.begin(&cave, &camera([100., 0., 0.]));
-        std::thread::sleep(std::time::Duration::from_millis(3));
-        b.begin(&cave, &camera([900., 0., 0.]));
-        let first = a.of(&game("d:/x"));
-        exchange(&a, &b);
-        assert_eq!((a.of(&game("d:/x")), b.of(&game("d:/x"))), (first.clone(), first));
+    fn the_earliest_frame_wins_even_when_two_pcs_begin_in_one_millisecond() {
+        let game = game("d:/x");
+        for (second, winner) in [(11, 0), (10, 1)] {
+            let (a_paths, b_paths, registry) = (temp_paths(), temp_paths(), Registry::default());
+            let (a, b) = (OwnMaps::open(&a_paths, &registry), OwnMaps::open(&b_paths, &registry));
+            let cave = a.create(&game, "Cave");
+            exchange(&a, &b);
+            for (pc, x, begun) in [(&a, 0., 10), (&b, 1_000_000., second)] {
+                assert!(pc.begin(&cave, &camera([x, 0., 0.])));
+                pc.file.lock().edit(|file| file.maps[0].ground.as_mut().unwrap().begun = begun);
+            }
+            let frame = |pc: &OwnMaps| pc.file.lock().maps[0].map().frame.unwrap();
+            let expected = frame([&a, &b][winner]);
+            assert_ne!(a.of(&game)[0].revision, b.of(&game)[0].revision);
+            exchange(&a, &b);
+            assert_eq!(frame(&a), expected);
+            assert_eq!(frame(&b), expected);
+            assert_eq!(a.of(&game), b.of(&game));
+        }
+    }
+
+    fn count(maps: &OwnMaps, game: &GameId) -> Option<usize> {
+        Some(maps.told(game, &Ref::parse("wiki:bay").unwrap())?.places.len())
     }
 
     #[test]
     fn a_tie_goes_along_and_one_removed_stays_removed() {
         let (a_paths, b_paths, registry) = (temp_paths(), temp_paths(), Registry::default());
         let (a, b) = (OwnMaps::open(&a_paths, &registry), OwnMaps::open(&b_paths, &registry));
-        let (here, there) = (game(r"D:\Games\Echoes"), game(r"C:\Echoes"));
+        let [here, there] =
+            [r"D:\Games\Echoes", r"C:\Echoes"].map(|folder| GameId::parse(&format!("{}|test:member", game(folder))).unwrap());
         let offer = MapOffer { id: Ref::parse("wiki:bay").unwrap(), name: "Bay".into(), thumbnail: None, revision: None };
-        a.bind(&here, &offer);
-        a.tell(&here, &offer.id, &camera([0., 0., 0.]), Point { x: 0.1, y: 0.1 });
-        a.tell(&here, &offer.id, &camera([50_000., 0., 0.]), Point { x: 0.6, y: 0.1 });
+        a.start_calibration(&here, &offer);
+        a.add_point(&here, &offer.id, &camera([0., 0., 0.]), Point { x: 0.1, y: 0.1 });
+        a.add_point(&here, &offer.id, &camera([50_000., 0., 0.]), Point { x: 0.6, y: 0.1 });
+        let wire: serde_json::Value = serde_json::from_slice(&a.document()).unwrap();
+        assert_eq!(wire["bound"][0]["map"], "wiki:bay");
         exchange(&a, &b);
-        assert!(b.tied(&there, &offer.id).is_some_and(|tied| tied.frame.is_some()));
-        assert_eq!(b.tied(&there, &offer.id), a.tied(&here, &offer.id));
-        b.unbind(&there, &offer.id);
+        let mut copy = crate::map::state::tests::map();
+        b.calibration(&there, &offer.id, &copy).unwrap().apply(&mut copy);
+        assert!(copy.frame.is_some());
+        assert_eq!(copy.tied_to.as_deref(), Some("store:steam:1|test:member"));
+        assert!(a.calibration(&here, &offer.id, &copy).is_none());
+        b.untie(&there, &offer.id);
         exchange(&a, &b);
-        assert_eq!(a.tied(&here, &offer.id), None);
-        a.bind(&here, &offer);
+        a.calibration(&here, &offer.id, &copy).unwrap().apply(&mut copy);
+        assert!(copy.untied() && copy.tied_to.is_none());
+        a.start_calibration(&here, &offer);
         exchange(&a, &b);
-        assert_eq!(b.tied(&there, &offer.id).map(|tied| tied.told), Some(0), "tied anew, from no place");
+        assert_eq!(count(&b, &there), Some(0));
     }
 
     #[test]
@@ -162,17 +188,17 @@ mod tests {
         let (a, b) = (OwnMaps::open(&a_paths, &registry), OwnMaps::open(&b_paths, &registry));
         let (record, install) = (GameId::parse("wand:1").unwrap(), game("d:/x"));
         let offer = MapOffer { id: Ref::parse("wiki:bay").unwrap(), name: "Bay".into(), thumbnail: None, revision: None };
-        a.bind(&record, &offer);
-        a.tell(&record, &offer.id, &camera([0.; 3]), Point { x: 0.1, y: 0.1 });
+        a.start_calibration(&record, &offer);
+        a.add_point(&record, &offer.id, &camera([0.; 3]), Point { x: 0.1, y: 0.1 });
         exchange(&a, &b);
         let move_there = || a.moved(|game| (*game == record).then(|| install.clone()));
         assert!(move_there());
         exchange(&a, &b);
-        assert_eq!((b.tied(&record, &offer.id), b.tied(&install, &offer.id).map(|tied| tied.told)), (None, Some(1)));
+        assert_eq!((count(&b, &record), count(&b, &install)), (None, Some(1)));
         assert!(!move_there());
-        a.unbind(&install, &offer.id);
+        a.untie(&install, &offer.id);
         exchange(&a, &b);
-        assert_eq!((a.tied(&install, &offer.id), b.tied(&install, &offer.id)), (None, None));
+        assert_eq!((count(&a, &install), count(&b, &install)), (None, None));
     }
 
     #[test]

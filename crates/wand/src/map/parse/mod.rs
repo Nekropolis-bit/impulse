@@ -203,6 +203,7 @@ pub fn map(raw: &str) -> Result<(model::Map, Vec<Vec<String>>)> {
         teleport: metadata.supports_teleport == Some(true),
         places: model::Places::Trainer,
         frame,
+        tied_to: None,
         unfinished: metadata.is_in_active_development == Some(true),
     };
     Ok((map, layers.icons))

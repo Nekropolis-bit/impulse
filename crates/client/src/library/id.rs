@@ -58,8 +58,7 @@ impl GameId {
         Self(record.to_string().into())
     }
 
-    /// Whether both are one game, though on another PC it is in another folder: a launcher's by its id there, a picked
-    /// executable by its path from the nearest folder with a name of its own.
+    /// Launcher installs share an identity across PCs. A picked path needs a verified match.
     pub(crate) fn same_anywhere(&self, other: &Self) -> bool {
         self.anywhere() == other.anywhere()
     }
@@ -70,7 +69,16 @@ impl GameId {
             let (base, member) = self.0.rsplit_once('|').unwrap_or((&self.0, ""));
             return (base.split_once('@').map_or(base, |(id, _)| id), member);
         }
-        (self.0.strip_prefix(EXE).and_then(from_own_folder).unwrap_or(&self.0), "")
+        (&self.0, "")
+    }
+
+    pub(crate) fn picked_path(&self) -> Option<&str> {
+        self.0.strip_prefix(EXE)
+    }
+
+    /// A relocation hint, never an identity: different games can ship the same folder and executable.
+    pub(crate) fn picked_suffix(&self) -> Option<&str> {
+        from_own_folder(self.picked_path()?)
     }
 
     /// Each of `keys` that `moved_to` gives a new one, with it.
@@ -124,14 +132,13 @@ mod tests {
             id.same_anywhere(&GameId::store(&steam, Path::new(r"c:\echoes")))
                 && !id.same_anywhere(&GameId::store(&StoreId::parse("steam:2").unwrap(), Path::new(r"d:\games\echoes")))
         );
-        assert!(
-            exe(r"C:\X\Game.exe").same_anywhere(&exe(r"D:\Games\x\game.exe"))
-                && !exe(r"C:\X\Game.exe").same_anywhere(&exe(r"C:\Y\Game.exe"))
-        );
+        let picked = exe(r"C:\X\Game.exe");
+        let moved = exe(r"D:\Games\x\game.exe");
+        assert!(!picked.same_anywhere(&moved));
+        assert_eq!(picked.picked_suffix(), moved.picked_suffix());
         let unreal = exe(r"C:\X\Binaries\Win64\Game.exe");
-        assert!(
-            unreal.same_anywhere(&exe(r"D:\x\binaries\win64\game.exe")) && !unreal.same_anywhere(&exe(r"C:\Y\Binaries\Win64\Game.exe"))
-        );
+        assert_eq!(unreal.picked_suffix(), Some(r"x\binaries\win64\game.exe"));
+        assert_ne!(unreal.picked_suffix(), exe(r"C:\Y\Binaries\Win64\Game.exe").picked_suffix());
         let member = |title: &str| id.member((&SourceId::new("wand").unwrap(), title));
         assert!(!member("1").same_anywhere(&member("2")) && !member("1").same_anywhere(&id));
         let record = Ref::parse("wand:1").unwrap();

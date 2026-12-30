@@ -19,6 +19,7 @@ pub(crate) fn map() -> Map {
         labels: Vec::new(),
         frame: None,
         places: model::Places::Trainer,
+        tied_to: None,
         teleport: false,
         unfinished: false,
     }

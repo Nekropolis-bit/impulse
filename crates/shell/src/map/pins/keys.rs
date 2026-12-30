@@ -44,10 +44,10 @@ impl Pins {
         h_flex().flex_wrap().gap(tk.u(2.)).pt(tk.u(1.)).children(Global::FOCUS.map(|action| {
             let (label, glyph) = pin_action(action);
             let bound = hotkeys.global(action);
-            let on = now.tells(action);
+            let on = now.shows_action(action);
             let set = self.change(move |world, on| {
-                if let Some(told) = world.telling(action) {
-                    *told = on;
+                if let Some(visible) = world.action_visibility_mut(action) {
+                    *visible = on;
                 }
             });
             let help = format!("{} ({})", t(cx, hint(action)), key_text(bound));
