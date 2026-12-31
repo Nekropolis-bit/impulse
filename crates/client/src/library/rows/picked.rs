@@ -115,10 +115,11 @@ impl Picked {
         }
     }
 
+    /// With what an older build kept of the same program: it would list it again.
     pub fn forget(&mut self, game: &GameId) {
-        if self.by_game.games.contains_key(game) {
+        if let Some(path) = self.by_game.games.get(game).map(|exe| exe.path.clone()) {
             self.version += 1;
-            self.by_game.edit(|by_game| by_game.games.remove(game));
+            self.by_game.edit(|by_game| by_game.games.retain(|key, exe| key != game && (key.as_record().is_none() || exe.path != path)));
         }
     }
 

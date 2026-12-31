@@ -110,10 +110,18 @@ impl Library {
         self.picking.insert(id, Picking { exe, record, _read: read });
     }
 
-    /// The listed game `exe`, maybe one of `games[at]`, was added as before, or another edition in its folder was.
+    /// The listed game `exe`, maybe one of `games[at]`, was added as before, or another edition in its folder was. One
+    /// kept as the wrong game is none of them: it is added anew.
     pub fn added(&self, exe: &Path, games: &[model::Game], at: &[usize]) -> Option<GameId> {
         let ids = iter::once(GameId::exe(exe)).chain(at.iter().map(|&at| sources::added(games, at, exe).0));
-        ids.into_iter().find(|id| self.game(id).is_some())
+        let owners: Vec<_> = at.iter().map(|&at| &games[at]).collect();
+        let list = self.list.as_ref()?;
+        ids.into_iter().find(|id| list.game(id).is_some() && !list.mistaken(id, exe, &owners))
+    }
+
+    /// Whether the listed game `id` is of `record`'s title, or runs: then it stays what it is.
+    pub(super) fn lists(&self, id: &GameId, record: &model::Game) -> bool {
+        self.list.as_ref().is_some_and(|list| list.lists(id, record)) || self.game(id).is_some() && self.holds.holds(id)
     }
 
     /// Opens a listed game with `exe` as its source. One added from it before keeps the executable it has since, but for

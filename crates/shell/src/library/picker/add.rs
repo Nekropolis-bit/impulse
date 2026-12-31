@@ -58,13 +58,14 @@ impl GamePicker {
             let card = self.dialog.clone().filter(|card| card.is_open(cx));
             return self.look_up(found.exe, card, selected, window, cx);
         }
+        let chosen = selected.is_some();
         if let Some(id) = selected {
             found.owners.retain(|&at| found.games[at].id == id);
             if found.owners.is_empty() {
                 return self.dismiss(window, cx);
             }
         }
-        if let Some(added) = self.library.read(cx).added(&found.exe, &found.games, &found.owners) {
+        if !chosen && let Some(added) = self.library.read(cx).added(&found.exe, &found.games, &found.owners) {
             self.dialog.close(window, cx);
             return self.library.update(cx, |library, cx| library.reopen(added, found.exe, None, cx));
         }

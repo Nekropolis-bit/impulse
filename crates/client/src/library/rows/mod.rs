@@ -13,10 +13,11 @@ use std::{
 };
 
 use launchers::Found;
-use model::{AppKind, Ref, StoreId};
+use model::{AppKind, Origin, Ref, StoreId};
 
 use super::{
     Game, GameId, Library, Release, Stamp, Support, by_name,
+    edition::known_by,
     game::{Title, store, title},
 };
 use crate::{
@@ -117,7 +118,13 @@ pub(super) fn list(
         rows.add(id, found);
     }
     // A row's own pick holds it even when its file is gone: an older key never takes it.
-    let (keyed, older): (Vec<Pick>, Vec<Pick>) = picks.into_iter().partition(|pick| pick.key.as_record().is_none());
+    let (keyed, mut older): (Vec<Pick>, Vec<Pick>) = picks.into_iter().partition(|pick| pick.key.as_record().is_none());
+    // Of two games that kept one program, the one known by it takes the row.
+    older.sort_by_key(|pick| {
+        let record = pick.record.as_ref().and_then(|record| catalog.by_id.get(record));
+        let origin = pick.found.as_ref().map(|found| &found.install.origin);
+        !matches!((record, origin), (Some(record), Some(Origin::Picked(exe))) if known_by(record, exe))
+    });
     rows.held = keyed.iter().map(|pick| pick.key.clone()).collect();
     for pick in keyed.into_iter().chain(older) {
         rows.place(pick, &moves);

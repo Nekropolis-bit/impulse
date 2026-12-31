@@ -54,16 +54,23 @@ impl Library {
     /// The picker may still display a previous catalog. No record means a standalone game, not a missing choice.
     pub(super) fn add(&mut self, exe: PathBuf, selected: Option<&Ref>, cx: &mut Context<Self>) -> Task<Option<GameId>> {
         let standalone = GameId::exe(&exe);
-        let (id, record) = match selected {
+        let (id, record, row) = match selected {
             Some(record) => {
                 let Some(at) = self.catalog.iter().position(|game| game.id == *record) else { return Task::ready(None) };
                 let (id, record) = sources::added(&self.catalog, at, &exe);
-                (id, Some(record))
+                let own = |id: &&GameId| self.lists(id, &self.catalog[at]);
+                let wrong = |id: &GameId| self.game(id).is_some() && !own(&id);
+                // Listed as another title, it is made this one in place.
+                let row = match wrong(&standalone) {
+                    true => None,
+                    false => [&standalone, &id].into_iter().find(own).or_else(|| self.row_of(&record)).cloned(),
+                };
+                let taken = wrong(&standalone) || wrong(&id);
+                (if taken { standalone } else { id }, Some(record), row)
             }
-            None => (standalone.clone(), None),
+            None => (standalone.clone(), None, self.game(&standalone).map(|_| standalone)),
         };
-        let row = [&standalone, &id].into_iter().find(|id| self.game(id).is_some()).or_else(|| self.row_of(record.as_ref()?));
-        if let Some(row) = row.cloned() {
+        if let Some(row) = row {
             self.reopen(row.clone(), exe, record.as_ref(), cx);
             return Task::ready(Some(row));
         }
