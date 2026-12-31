@@ -1412,6 +1412,7 @@ remote-tip-isolation = Some routers keep Wi-Fi devices apart (AP or client isola
 remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = The list changed: try again.
 remote-note-not-live = Start the game first.
+remote-note-unsaved = The map setting changed, but the PC couldn't save it. Try again.
 remote-note-busy = Another run is on, or the trainer is not there yet.
 remote-start-busy = Another run is on.
 remote-start-not-installed = Not installed on this PC.
