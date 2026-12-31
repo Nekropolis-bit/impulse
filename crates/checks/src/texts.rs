@@ -133,7 +133,8 @@ fn progress(english: &str, synced: &[(String, String)]) -> String {
     let (_, after) = rest.split_once("<!-- /languages -->").unwrap();
     let others = LANGUAGES.iter().filter(|language| language.tag != "en").zip(synced);
     let rows = others.map(|(language, (_, ftl))| {
-        format!("| {} | {}% | {}% |\n", language.name, coverage(english, ftl).percent(), wiki::percent(language.tag))
+        let (app, wiki) = (coverage(english, ftl).percent(), wiki::percent(language.tag));
+        format!("| {} | {app}% | [{wiki}%](https://github.com/tweak-for-me/impulse/wiki/Home-{}) |\n", language.name, language.tag)
     });
     let rows: String = rows.collect();
     format!("{before}<!-- languages -->\n\n| | App | Wiki |\n|---|---:|---:|\n{rows}\n<!-- /languages -->{after}")

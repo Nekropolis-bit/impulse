@@ -17,7 +17,8 @@ const SIDEBAR: &str = "_Sidebar";
 const PICTURES: &str = "https://raw.githubusercontent.com/wiki/tweak-for-me/impulse/";
 
 pub struct Page {
-    name: &'static str,
+    /// Its file's, the same in every language.
+    pub name: &'static str,
     pub title: &'static str,
     /// The sidebar's head over it; empty for the first ones.
     pub group: &'static str,
@@ -99,7 +100,7 @@ pub fn search(language: &str, query: &str) -> Vec<Place> {
 }
 
 /// A heading's anchor as GitHub makes it.
-fn anchor(heading: &str) -> String {
+pub fn anchor(heading: &str) -> String {
     let kept = heading.to_lowercase();
     kept.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).map(|c| if c == ' ' { '-' } else { c }).collect()
 }

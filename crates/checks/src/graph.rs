@@ -65,7 +65,7 @@ const GRAPH: &[(&str, &[&str])] = &[
     ("updater", &["disk", "fetch"]),
     ("video", &[]),
     ("wand", &["agent", "disk", "fetch", "model"]),
-    ("wiki", &[]),
+    ("wiki", &["i18n"]),
 ];
 
 /// The packages that may use GPUI: the UI and the app that opens its window.
