@@ -9,7 +9,7 @@ mod table;
 
 use client::{
     Load,
-    library::{Choice, Game, Support},
+    library::{Game, Support},
     trainer::Sheet,
 };
 use gpui_kit::{
@@ -144,7 +144,7 @@ impl CheatList {
             None => t(cx, key::CHEATS_NO_TRAINER_BODY),
         };
         let uses = game.others().enumerate().map(|(at, other)| {
-            let (id, from) = (game.id.clone(), other.record.clone());
+            let (id, from) = (game.id.clone(), other.record.id.clone());
             button(
                 ("use-trainer", at),
                 tf(cx, key::CHEATS_USE_TRAINER, &[("store", Arg::Str(&other.store))]),
@@ -154,7 +154,7 @@ impl CheatList {
                 cx,
             )
             .on_press(cx.listener(move |list, _, _, cx| {
-                list.library.update(cx, |library, cx| library.set_trainer(&id, Choice::record(&from), cx));
+                list.library.update(cx, |library, cx| library.set_trainer(&id, Some(&from), cx));
             }))
         });
         let id = game.id.clone();

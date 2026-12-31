@@ -29,7 +29,7 @@ pub use holds::{Hold, Holds};
 pub use id::GameId;
 pub use land::Landing;
 pub use launchers::{Store, store_icon};
-pub use rows::{Installs, Picked, PickedSnapshot, browse, changed, kept, scan};
+pub use rows::{Installs, Picked, PickedSnapshot, browse, kept, scan};
 pub use titles::Links;
 
 pub struct Library {

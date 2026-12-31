@@ -44,34 +44,27 @@ impl Installs {
     }
 }
 
-/// Whether the launchers' installs, or the builds of the games there, are no longer the last scan's (blocking: reads
-/// them all).
-pub fn changed(all: &[model::Game], paths: &Paths) -> bool {
-    !installs::unchanged(paths, &launchers::scan(all))
-}
-
-/// Reads the launchers and the picked executables now (blocking; minutes on a cold disk with hundreds of games). The
-/// installs to keep come only with a catalog: kept without one, they would lose the records they match.
-pub fn scan(all: &Arc<Vec<model::Game>>, picked: &PickedSnapshot, paths: &Paths) -> (Library, Option<Installs>) {
+/// The activation probe and a full refresh read the launchers once. Only an unchanged probe returns `None`.
+pub fn scan(
+    all: &Arc<Vec<model::Game>>,
+    picked: &PickedSnapshot,
+    paths: &Paths,
+    only_changed: bool,
+) -> Option<(Library, Option<Installs>)> {
     let started = Instant::now();
     let found = launchers::scan(all);
+    // The launcher-only list lacks the records needed for relocation.
+    let (before, mut members) = if all.is_empty() { Default::default() } else { installs::baseline(paths, &found, only_changed)? };
     let picks = picked.installs(all);
     log_found(&found, &picks, started.elapsed());
-    // Moves only from a scan with a catalog, the one whose installs are kept.
-    let (moves, mut members) = if !all.is_empty()
-        && let Some((before, members)) = installs::kept(paths)
-    {
-        (installs::moved(&before, &found), members)
-    } else {
-        Default::default()
-    };
+    let moves = installs::moved(&before, &found);
     for (from, to) in &moves {
         log::debug!("moved: {from} -> {to}");
     }
     let keep = (!all.is_empty()).then(|| found.clone());
     squares(&found, &picks, &Media::Pictures.dir(paths));
     let library = list(all, found, picks, moves, &mut members, paths);
-    (library, keep.map(|found| Installs(found, members)))
+    Some((library, keep.map(|found| Installs(found, members))))
 }
 
 fn log_found(found: &[Found], picks: &[Pick], took: Duration) {
