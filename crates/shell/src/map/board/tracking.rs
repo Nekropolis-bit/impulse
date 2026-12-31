@@ -4,7 +4,7 @@ use std::{mem, sync::Arc};
 
 use client::map::own::OwnMaps;
 use gpui_kit::{App, Context, Entity};
-use model::{Camera, Point};
+use model::{Camera, Places, Point};
 
 use super::{Board, BoardEvent, MapChange};
 use crate::run::{Fix, MapRun, Tracked, Tracker, Turned};
@@ -57,6 +57,12 @@ impl Board {
     /// Who tells where the player is on the map shown.
     pub fn tracker(&self) -> Option<&Entity<Tracker>> {
         self.run.as_ref()?.tracker(self.map.ready()?)
+    }
+
+    /// The game's camera places the player on the map shown, not a trainer.
+    pub fn by_camera(&self) -> bool {
+        let fitted = self.run.as_ref().is_some_and(|run| run.fitted.is_some());
+        self.map.ready().is_some_and(|map| map.places == Places::Camera || fitted && map.finds_player())
     }
 
     pub(super) fn watch(&mut self, cx: &mut Context<Self>) {

@@ -5,7 +5,7 @@ use gpui_kit::{App, Context, Div, IntoElement, MouseButton, Stateful, Window, co
 use model::MapOffer;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Edge, Press, Size, Variant, WithTip, bar, button, icon, icon_button, text, tip, toggle},
+    widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, button, icon, icon_button, text, tip, toggle},
 };
 
 use super::{
@@ -13,7 +13,7 @@ use super::{
     own::{add_map, edit_map},
     panel::{linkable, linked, unlink},
 };
-use crate::ui::{assets::Icon, key, text::t};
+use crate::ui::{anchor, assets::Icon, key, text::t};
 
 impl MapView {
     pub(super) fn toolbar(&self, cx: &Context<Self>) -> impl IntoElement {
@@ -48,7 +48,7 @@ impl MapView {
                 .tipped()
         };
         let sidebar = switch(Side::Places, "map-sidebar", key::MAP_SIDEBAR, Icon::Sidebar, key::MAP_SIDEBAR_KEY);
-        let pins = switch(Side::Pins, "map-pins", key::OVERLAY_WORLD, Icon::Standing, key::WORLD_SIDEBAR_KEY);
+        let pins = anchor(anchor::MAP_PINS, switch(Side::Pins, "map-pins", key::OVERLAY_WORLD, Icon::Standing, key::WORLD_SIDEBAR_KEY));
         let bar = bar(Edge::Bottom, cx)
             .h(px(44.))
             .flex_none()

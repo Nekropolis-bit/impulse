@@ -282,7 +282,7 @@ fn with_key(name: &str, key: Key, cx: &App) -> SharedString {
 /// MAP STYLE, the map's tile sets when it has more than one, then SHOW ON MAP: its layers, grouping on the minimap for a
 /// map it shows, the rises while the player's height is told.
 fn layers_menu(map: &Map, board: &Board, cx: &Context<Stage>) -> Div {
-    let (tk, view) = (tokens(cx), board.saved.view());
+    let (tk, view, tracks) = (tokens(cx), board.saved.view(), board.tracks(map));
     let title = |label: Key| menu_title(label, cx);
     let look = view.look;
     let layer = |slot: usize, label: Key, field: fn(&mut Look) -> &mut bool| {
@@ -313,7 +313,9 @@ fn layers_menu(map: &Map, board: &Board, cx: &Context<Stage>) -> Div {
             menu.child(layer(3, key::MAP_LAYER_MINI_CLUSTERS, |look| &mut look.mini_clusters))
         })
         .when(board.standing().is_some(), |menu| menu.child(layer(4, key::MAP_LAYER_RISES, |look| &mut look.rises)))
-        .when(board.tracks(map), |menu| menu.child(player_menu(cx)))
+        .when(tracks, |menu| menu.child(player_menu(cx)))
+        // As far from the end as from the sides: a switch's row has less room under it than the player's choices.
+        .pb(tk.u(if tracks { 1. } else { 2. }))
 }
 
 #[derive(Clone, Copy)]

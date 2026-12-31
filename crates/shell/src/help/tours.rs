@@ -13,6 +13,8 @@ use crate::ui::{
 pub const MAIN: Route = Route("main");
 /// The big map, its menu closed and its sidebar shown: the user is there already.
 pub const MAP: Route = Route("map");
+/// The big map with the pins' panel in place of its sidebar.
+pub const PINS: Route = Route("pins");
 /// The open game shows its mods, the first with its caps.
 pub const MODS: Fact = Fact("mods");
 pub const NO_MODS: Fact = Fact("no-mods");
@@ -51,7 +53,9 @@ pub static MAP_TOUR: Tour = Tour {
     steps: &[
         Step::show("view", anchor::MAP_VIEW).side(Side::Right),
         Step::show("menus", anchor::MAP_TREE).side(Side::Right),
-        Step::show("layers", anchor::MAP_LAYERS).side(Side::Left),
+        Step::show("pins", anchor::MAP_PINS).at(MAP),
+        Step::show("pins-on", anchor::MAP_PINS_ON).at(PINS).side(Side::Left).look(Look::NONE.pad(2.)),
+        Step::show("layers", anchor::MAP_LAYERS).at(MAP).side(Side::Left),
         Step::press("more", anchor::MAP_MORE).side(Side::Left).next(),
         Step::show("pin-here", anchor::MAP_PIN_HERE).side(Side::Left).skip_if(NO_PIN_HERE),
         Step::show("packs", anchor::MAP_DATA).side(Side::Left),
@@ -92,6 +96,8 @@ pub static TOURS: [Guided; 2] = [
         steps: &[
             key::TOUR_MAP_VIEW,
             key::TOUR_MAP_MENUS,
+            key::TOUR_MAP_PINS,
+            key::TOUR_MAP_PINS_ON,
             key::TOUR_MAP_LAYERS,
             key::TOUR_MAP_MORE,
             key::TOUR_MAP_PIN_HERE,

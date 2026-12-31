@@ -41,6 +41,7 @@ pub const OVERLAY_WORLD_WAITS: Key = Key("overlay-world-waits");
 pub const OVERLAY_WORLD_LOOKS: Key = Key("overlay-world-looks");
 pub const OVERLAY_WORLD_SEES: Key = Key("overlay-world-sees");
 pub const OVERLAY_WORLD_UNFOUND: Key = Key("overlay-world-unfound");
+pub const OVERLAY_WORLD_OFF: Key = Key("overlay-world-off");
 pub const OVERLAY_WORLD_UNFOUND_HELP: Key = Key("overlay-world-unfound-help");
 pub const OVERLAY_WORLD_TURN: Key = Key("overlay-world-turn");
 pub const OVERLAY_WORLD_FOUND: Key = Key("overlay-world-found");

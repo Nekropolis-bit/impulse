@@ -200,9 +200,17 @@ impl Notes {
     }
 
     pub fn world_unfound(&mut self, cx: &mut Context<Self>) {
+        self.world_help(key::OVERLAY_WORLD_UNFOUND, cx);
+    }
+
+    pub fn world_off(&mut self, cx: &mut Context<Self>) {
+        self.world_help(key::OVERLAY_WORLD_OFF, cx);
+    }
+
+    fn world_help(&mut self, title: Key, cx: &mut Context<Self>) {
         let hotkey = key_text(self.layer.read(cx).hotkey());
         let help = tf(cx, key::OVERLAY_WORLD_UNFOUND_HELP, &[("key", Arg::Str(&hotkey))]);
-        let toast = edge_toast(t(cx, key::OVERLAY_WORLD_UNFOUND)).detail(help).icon(Icon::Pin.path());
+        let toast = edge_toast(t(cx, title)).detail(help).icon(Icon::Pin.path());
         self.show(Kind::World, Kind::World.id(), toast, TURN_SHOWS, cx);
     }
 

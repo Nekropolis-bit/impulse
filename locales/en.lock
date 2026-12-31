@@ -930,6 +930,8 @@ world-save-help 622d92e7662b95d4
 world-cancel-help 3716445781f12c30
 world-delete-help 078ab597a494dda7
 world-sidebar-key 87530d8b808a2612
+world-off 4e3b5a039e25623b
+world-turn-on a44f2a31cf8145ac
 world-show 12ded070e476e77b
 world-show-help 44a0cfe7de1d41ff
 world-style 733f78f4815bc0ab
@@ -989,6 +991,7 @@ overlay-world-waits 5b1a1d190450c1c7
 overlay-world-looks bb14b2ab7ad71059
 overlay-world-sees 82a7b756c7f4014d
 overlay-world-unfound bab7e4954abc6509
+overlay-world-off a1f4c6a637af3da4
 overlay-world-unfound-help ab555f9492598af0
 overlay-world-turn c55429d73b0a0c28
 overlay-world-found 89ecc3a069583673
@@ -1478,6 +1481,8 @@ tour-onboarding-help 1f22ff874177e0e3
 tour-map-title 086c56261e0430f9
 tour-map-view 13bcadfc7a7298cb
 tour-map-menus f99dde025cc840d3
+tour-map-pins f4d9542460550d53
+tour-map-pins-on be0e2d3b374c8a6a
 tour-map-layers ecb67d4673405607
 tour-map-more 1fc68eb960be7e98
 tour-map-pin-here eb876d55c3906a15

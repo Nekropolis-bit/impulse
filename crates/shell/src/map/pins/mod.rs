@@ -5,7 +5,7 @@ mod keys;
 mod preview;
 mod style;
 
-use std::rc::Rc;
+use std::{mem, rc::Rc};
 
 use client::{
     bindings::Global,
@@ -13,15 +13,15 @@ use client::{
     map::world::{self, AIMS, BEHIND, BEHIND_WALLS, SIZES},
 };
 use gpui_kit::{
-    AnyView, App, Context, Div, Entity, FocusHandle, Focusable, IntoElement, Render, SharedString, Window,
+    AnyView, App, Context, Div, Entity, FocusHandle, Focusable, IntoElement, Render, SharedString, Stateful, Window,
     component::{h_flex, v_flex},
     div,
     prelude::*,
 };
 use i18n::{Arg, Key};
 use tweak_ui::{
-    tokens,
-    widgets::{Edge, bar, eyebrow, scroll_area, setting_row},
+    Role, Text, tokens,
+    widgets::{Edge, Press, Size, Variant, anchor, bar, button, eyebrow, icon, scroll_area, setting_row, text, tile},
 };
 
 use super::{Board, BoardEvent, markers::Images};
@@ -30,7 +30,9 @@ use crate::{
     settings::Settings,
     trainer::Trainers,
     ui::{
+        anchor,
         art::drop_images,
+        assets::Icon,
         key, redraw_on,
         text::{digits, t, tf},
         tweaks::{INSET, stops, titled, toggle},
@@ -72,6 +74,8 @@ pub struct Pins {
     caps: [Entity<GlobalCap>; 2],
     wheel: Entity<GlobalCap>,
     slots: Option<PinSlots>,
+    /// As last seen: whether pins stand in the game.
+    stand: bool,
     focus: FocusHandle,
     images: Images,
 }
@@ -103,6 +107,14 @@ impl Pins {
         })
         .detach();
         cx.subscribe(hotkeys, |_, _, _: &GlobalsChanged, cx| cx.notify()).detach();
+        cx.observe_in(settings, window, |pins, settings, window, cx| {
+            let on = settings.read(cx).prefs().world.on;
+            // What had the focus goes with the other body: the map's keys must still reach it.
+            if mem::replace(&mut pins.stand, on) != on && pins.focus.contains_focused(window, cx) {
+                pins.focus.focus(window, cx);
+            }
+        })
+        .detach();
         let caps = [Global::PinThere, Global::PinPut].map(|key| GlobalCap::make(key, true, hotkeys, cx));
         Self {
             board: board.clone(),
@@ -113,6 +125,7 @@ impl Pins {
             caps,
             wheel: GlobalCap::make(Global::PinWheel, true, hotkeys, cx),
             slots: None,
+            stand: settings.read(cx).prefs().world.on,
             focus: cx.focus_handle(),
             images: Images::default(),
         }
@@ -146,6 +159,60 @@ impl Pins {
         slider(key::WORLD_WALLS, Some(key::WORLD_WALLS_HELP), &BEHIND_WALLS, now, percent(now, cx), set, cx)
     }
 
+    /// The way back from the game: it stays with the pins off too.
+    fn look(&self) -> Option<AnyView> {
+        self.slots.as_ref().map(|slots| slots.look.clone())
+    }
+
+    fn off(&self, cx: &App) -> Stateful<Div> {
+        let tk = tokens(cx);
+        let turn = self.change(|world, on| world.on = on);
+        let on = button("world-turn-on", t(cx, key::WORLD_TURN_ON), Variant::Solid, Role::Accent, Size::Md, cx)
+            .on_press(move |_, _, cx| turn(true, cx));
+        let empty = v_flex()
+            .flex_grow(1.)
+            .flex_shrink_0()
+            .items_center()
+            .justify_center()
+            .gap(tk.u(3.5))
+            .p(tk.u(6.))
+            .child(tile(Role::Accent, 48., cx).child(icon(Icon::Standing.path(), 24., tk.color.accent.ink)))
+            .child(text(Text::Title, t(cx, key::OVERLAY_WORLD), cx).text_center().text_color(tk.color.text_1))
+            .child(text(Text::Body, t(cx, key::WORLD_OFF), cx).text_center().text_color(tk.color.text_3))
+            .child(anchor(anchor::MAP_PINS_ON, on))
+            .children(self.look());
+        // The player's marker hangs on the camera there, pins or not.
+        let game = self.board.read(cx).by_camera().then(|| self.game(false, false, cx).flex_none());
+        // Not the kit's `scroll_area`: its content does not grow to the middle of a tall panel.
+        v_flex().id("pins-off").flex_1().min_h_0().overflow_y_scroll().child(empty).children(game)
+    }
+
+    fn on(&mut self, window: &Window, cx: &App) -> Div {
+        let now = self.settings.read(cx).prefs().world;
+        let game = self.board.read(cx).game();
+        let Works { inside, bodies } = self.slots.as_ref().map_or_else(Works::default, |slots| (slots.works)(game, cx));
+        let on = toggle(key::OVERLAY_WORLD.0, t(cx, key::OVERLAY_WORLD), true, self.change(|world, on| world.on = on), cx);
+        let on = h_flex().flex_none().gap(tokens(cx).u(2.)).child(self.shows.clone()).child(on);
+        let shown = world::Settings { behind_walls: if inside { now.behind_walls } else { 100 }, ..now };
+        // The looks first: a higher one moves nothing under the mouse.
+        let smaller = |world: &mut world::Settings, on| world.dynamic = on;
+        let groups = |world: &mut world::Settings, on| world.grouping = on;
+        let menus = |world: &mut world::Settings, on| world.hide_in_menus = on;
+        let top = group(cx)
+            .border_t_0()
+            .child(anchor(anchor::MAP_PINS_ON, row(key::OVERLAY_WORLD, None, on, cx)))
+            .child(self.styles(now, window, cx))
+            .when(bodies, |top| top.child(self.solids(now, window, cx)))
+            .child(self.size(now, cx))
+            .child(self.switch(key::WORLD_DYNAMIC, None, now.dynamic, smaller, cx))
+            .child(self.switch(key::WORLD_GROUPING, None, now.grouping, groups, cx))
+            .when(inside, |top| top.child(self.walls(now.behind_walls, cx)))
+            .child(self.switch(key::WORLD_MENUS, None, now.hide_in_menus, menus, cx))
+            .child(self.preview(shown, window, cx))
+            .children(self.look());
+        v_flex().child(top).child(self.density(now, cx)).child(self.keys(now, inside, cx)).child(self.game(true, inside, cx))
+    }
+
     fn game(&self, on: bool, inside: bool, cx: &App) -> Div {
         let mut rows = group(cx).child(setting_row(eyebrow(t(cx, key::WORLD_GAME), cx), div(), cx));
         if let Some(game) = self.board.read(cx).game() {
@@ -176,44 +243,18 @@ impl Pins {
 
 impl Render for Pins {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let now = self.settings.read(cx).prefs().world;
-        let game = self.board.read(cx).game();
-        let Works { inside, bodies } = self.slots.as_ref().map_or_else(Works::default, |slots| (slots.works)(game, cx));
-        let on = toggle(key::OVERLAY_WORLD.0, t(cx, key::OVERLAY_WORLD), now.on, self.change(|world, on| world.on = on), cx);
-        let on = h_flex().flex_none().gap(tokens(cx).u(2.)).child(self.shows.clone()).child(on);
-        let mut top = group(cx).border_t_0().child(row(key::OVERLAY_WORLD, None, on, cx));
-        if now.on {
-            let shown = world::Settings { behind_walls: if inside { now.behind_walls } else { 100 }, ..now };
-            // The looks first: a higher one moves nothing under the mouse.
-            let smaller = |world: &mut world::Settings, on| world.dynamic = on;
-            let groups = |world: &mut world::Settings, on| world.grouping = on;
-            let menus = |world: &mut world::Settings, on| world.hide_in_menus = on;
-            top = top
-                .child(self.styles(now, window, cx))
-                .when(bodies, |top| top.child(self.solids(now, window, cx)))
-                .child(self.size(now, cx))
-                .child(self.switch(key::WORLD_DYNAMIC, None, now.dynamic, smaller, cx))
-                .child(self.switch(key::WORLD_GROUPING, None, now.grouping, groups, cx))
-                .when(inside, |top| top.child(self.walls(now.behind_walls, cx)))
-                .child(self.switch(key::WORLD_MENUS, None, now.hide_in_menus, menus, cx))
-                .child(self.preview(shown, window, cx));
-        }
-        // The return button must stay available with pins off.
-        top = top.children(self.slots.as_ref().map(|slots| slots.look.clone()));
-        let mut body = v_flex().child(top);
-        if now.on {
-            body = body.child(self.density(now, cx)).child(self.keys(now, inside, cx));
-        }
-        if now.on || self.board.read(cx).game().is_some() {
-            body = body.child(self.game(now.on, inside, cx));
-        }
+        let body = if self.settings.read(cx).prefs().world.on {
+            scroll_area("pins-scroll").flex_1().min_h_0().child(self.on(window, cx)).into_any_element()
+        } else {
+            self.off(cx).into_any_element()
+        };
         bar(Edge::Left, cx)
             .track_focus(&self.focus)
             .size_full()
             .flex()
             .flex_col()
             .occlude()
-            .child(scroll_area("pins-scroll").flex_1().min_h_0().child(body))
+            .child(body)
             .children(self.slots.as_ref().map(|slots| slots.camera.clone()))
     }
 }

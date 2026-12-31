@@ -277,6 +277,11 @@ impl MapView {
         self.show_side(Side::Places, window, cx);
     }
 
+    /// The pins' panel in the sidebar's place, not kept as the user's choice.
+    pub fn show_pins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_side(Side::Pins, window, cx);
+    }
+
     /// `MapEvent::Up` once per map up in the modal.
     fn tell_up(&mut self, cx: &mut Context<Self>) {
         let board = self.board.read(cx);
