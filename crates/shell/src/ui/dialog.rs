@@ -122,18 +122,19 @@ pub fn ask(
     cx: &mut App,
 ) -> Option<DialogHandle> {
     let (words, yes) = (tf(cx, words, &[("name", Arg::Str(name))]), t(cx, yes));
+    let (title, cancel, close) = (t(cx, title), t(cx, key::CANCEL), t(cx, key::CLOSE));
     let on_yes = Rc::new(on_yes);
-    let asked = dialog(t(cx, title), move |handle, _, cx| {
+    let asked = dialog(title.clone(), move |handle, _, cx| {
         let (no, sure, on_yes) = (handle.clone(), handle.clone(), on_yes.clone());
         let buttons = [
-            button("ask-no", t(cx, key::CANCEL), Variant::Outline, Role::Neutral, Size::Md, cx)
+            button("ask-no", cancel.clone(), Variant::Outline, Role::Neutral, Size::Md, cx)
                 .on_press(move |_, window, cx| no.close(window, cx)),
             button("ask-yes", yes.clone(), Variant::Solid, Role::Danger, Size::Md, cx).on_press(move |_, window, cx| {
                 sure.close(window, cx);
                 on_yes(window, cx);
             }),
         ];
-        card(t(cx, title), Some(handle), message(words.clone(), buttons, cx), cx)
+        card(title.clone(), None, message(words.clone(), buttons, cx), cx).close_label(close.clone()).closable(handle)
     });
     show(asked, window, cx)
 }
