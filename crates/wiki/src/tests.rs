@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeSet,
     env, fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -101,11 +102,11 @@ fn followed(page: &str, english: &[Block], complaints: &mut Vec<String>) -> Stri
 }
 
 /// `IMPULSE_BLESS=1`, as `scripts\check.ps1` has it, writes the marks. Without it only a mark never made fails: an
-/// outdated translation is no error, its English shows.
+/// outdated translation is no error, its English shows: a sync lists them.
 #[test]
 fn translations_follow_english() {
     let bless = env::var("IMPULSE_BLESS").is_ok_and(|bless| bless == "1");
-    let mut complaints = Vec::new();
+    let (mut complaints, mut behind) = (Vec::new(), String::new());
     for (language, name, text) in FILES.iter().filter(|(language, name, _)| *language != ENGLISH && *name != SIDEBAR) {
         let (file_name, mut wrong) = (format!("{language}/{name}.md"), Vec::new());
         let english = cut(file(ENGLISH, name));
@@ -116,12 +117,20 @@ fn translations_follow_english() {
                 fs::write(path(&file_name), &made).unwrap();
             }
             let left = cut(if bless { made.leak() } else { text });
+            let own: Vec<_> = left.iter().filter_map(Block::translates).collect();
+            for block in english.iter().filter(|block| !own.contains(&block.mark().as_str())) {
+                behind += &format!("to translate: docs/wiki/{file_name}, {}\n", block.anchor());
+            }
             let unmarked = left.iter().filter(|block| block.translates().is_none_or(|mark| !mark.contains(' ')));
             wrong.extend(unmarked.map(|block| format!("`{}` has no whole `<!-- en: -->`: run scripts\\check.ps1", block.title)));
         } else {
             wrong.push("its sections are not those of the English page, one for one".to_owned());
         }
         complaints.extend(wrong.into_iter().map(|wrong| format!("{file_name}: {wrong}")));
+    }
+    if bless {
+        // Past the test runner, which keeps what a passed test prints.
+        io::stdout().write_all(behind.as_bytes()).unwrap();
     }
     verdict(complaints);
 }

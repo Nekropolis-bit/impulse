@@ -51,6 +51,13 @@ pub fn pages(language: &str) -> &'static [Page] {
     pages.get_or_init(|| read(language))
 }
 
+/// How much of the wiki, in whole percent of its blocks, `language` has in its own words.
+pub fn percent(language: &str) -> usize {
+    let blocks = |language| pages(language).iter().flat_map(|page| &page.blocks);
+    let own = blocks(language).zip(blocks(ENGLISH)).filter(|(own, english)| own != english).count();
+    own * 100 / blocks(ENGLISH).count()
+}
+
 /// Where a page's link leads in the wiki; its anchor is the English heading's.
 pub fn follow(link: &str) -> Option<Place> {
     let (file, at) = link.split_once('#').unwrap_or((link, ""));

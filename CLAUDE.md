@@ -4,7 +4,7 @@ Native Rust + GPUI client for the user's own Wand (WeMod) account and install. W
 
 ## Commands
 
-- `scripts\check.ps1` - the gate before work is done: syncs `locales/` to `en.ftl` and `docs/wiki/<language>/` to the English pages first, then `cargo fmt` check, clippy with warnings denied, every test; the panel's `pnpm verify` once it is installed.
+- `scripts\check.ps1` - the gate before work is done: syncs `locales/` to `en.ftl`, `docs/wiki/<language>/` to the English pages and the README's table of languages first, then `cargo fmt` check, clippy with warnings denied, every test; the panel's `pnpm verify` once it is installed.
 - `cargo build` - debug build (every build compiles the shaders with `fxc.exe` from the Windows SDK; release also needs `rc.exe`). `cargo test -p <crate>` tests one crate; crates other than `shell` and `app` build without GPUI.
 - `scripts\ui.ps1 -Steps 'click:1117,25;wait:800;shot:out.png'` - starts the debug exe, drives it with posted window messages (`wait`, `move`, `click`, `rclick`, `wheel`, `text`, `key`, `shot`, `mem`, `threads`; client pixels; `-Arguments` for Impulse's command line) and captures it with `PrintWindow`, then kills it. No real cursor, focus or screen capture; refuses to run while Impulse is open. Build first with `cargo build`.
 - `scripts\panel.ps1` - builds the remote panel (`web/panel`, pnpm) into `web/panel/dist`, which the next cargo build embeds; `-Dev` runs its dev server (`/?demo`).
