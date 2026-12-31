@@ -20,6 +20,8 @@
   <a href="https://github.com/tweak-for-me/impulse/releases?q=%22Impulse+for+Android%22&amp;expanded=true">Android remote</a>
 </p>
 
+<a href="https://github.com/tweak-for-me/impulse#top"><img src=".github/media/star.svg" alt="Star to stay up to date" width="100%"></a>
+
 https://github.com/user-attachments/assets/b92fbf0f-b4a9-4b24-9046-7f349f91a6a2
 
 ## Highlights
@@ -78,8 +80,6 @@ If a map can't follow you, [show it two places](https://github.com/tweak-for-me/
 [First launch](https://github.com/tweak-for-me/impulse/wiki/First-launch) · [Wiki](https://github.com/tweak-for-me/impulse/wiki) · [FAQ](https://github.com/tweak-for-me/impulse/wiki/FAQ) · [Discord](https://discord.gg/kVZX6EBWwx) · [Report a bug](https://github.com/tweak-for-me/impulse/issues/new?template=bug_report.yml) · [Releases](https://github.com/tweak-for-me/impulse/releases) · [Build from source](https://github.com/tweak-for-me/impulse/wiki/Build-from-source) · [GPLv3](LICENSE)
 
 ## Support
-
-<a href="https://github.com/tweak-for-me/impulse#top"><img src=".github/media/star.svg" alt="Star Impulse on GitHub" width="100%"></a>
 
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-sponsor-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/k1tbyte)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-donate-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/kitbyte)
