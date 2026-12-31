@@ -29,13 +29,12 @@ const t = useT();
 const query = ref('');
 // Device-local: what the user opened or closed, by fold key; lost with the page.
 const folds = reactive<Record<string, boolean>>({});
-// Device-local too: the collection the list is filtered by.
 const chosen = ref<number | null>(null);
 const collections = computed(() => props.collections?.collections ?? []);
 const collection = computed(() => collections.value.find(({ id }) => id === chosen.value) ?? null);
-// Deleted on the PC: another may take its id.
-watch(collection, (found) => {
-    if (!found) chosen.value = null;
+// A new sheet may arrive before its collections. Only a matching list can confirm deletion.
+watch(() => props.collections, (view) => {
+    if (view && !collection.value) chosen.value = null;
 });
 const filtered = computed(() => query.value.trim() !== '' || collection.value !== null);
 // A filter holds every fold open: its updates are not the user's.
@@ -92,8 +91,7 @@ const shownValues = computed(() => {
     return { ...props.values, values: props.values.values.map((value, cheat) => kept.get(cheat) ?? value) };
 });
 function activate(on: boolean): void {
-    if (props.collections && collection.value)
-        send({ type: 'activate', sheet: props.collections.sheet, collection: collection.value.id, on });
+    if (collection.value) send({ type: 'activate', sheet: props.trainer.sheet, collection: collection.value.id, on });
 }
 const matches = computed(() => countShown(shown.value));
 const refused = computed(() => (ready.value ? countRefused(ready.value, props.values) : 0));
