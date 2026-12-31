@@ -1,7 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod host;
-mod plugins;
 
 use std::{
     env,
@@ -12,18 +11,18 @@ use std::{
 };
 
 use client::{
-    Capabilities, Registry,
+    Registry,
     engines::{Built, Engines, Slot},
     storage::{self, Paths},
 };
 use gpui_kit::{App, AppContext as _, TitlebarOptions, WindowOptions, px, size};
-use model::SourceId;
+use model::{Capabilities, SourceId};
 use overlay::Overlay;
 use shell::{CloudSync, Elevation, Provided, Root};
 use tables::Tables;
 use wand::Wand;
 
-use self::{host::Hosted, plugins::Host};
+use host::Hosted;
 
 /// Without the hosted game's own, which may hold any flag.
 fn own_args() -> impl Iterator<Item = OsString> {
@@ -71,8 +70,8 @@ fn main() {
     let beside = env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_owned)).unwrap_or_default();
     let provided =
         Provided { serve: serve(), elevation, cloud, engines, prefs, overlay: Arc::new(Overlay::new(&beside, paths.overlay_dll())) };
-    let store = ::plugins::Store::new(paths.plugins(), paths.plugin_lock(), paths.plugin_cache());
-    let plugins = Arc::new(client::plugins::Plugins::new(Arc::new(Host(store)), registry.clone()));
+    let store = plugins::Store::new(paths.plugins(), paths.plugin_lock(), paths.plugin_cache());
+    let plugins = Arc::new(client::plugins::Plugins::new(Arc::new(store), registry.clone()));
     plugins.start();
     // Read here so `shell::init` does no disk I/O.
     let fonts = client::locales::fonts(&paths.locales());

@@ -28,7 +28,7 @@ impl model::Maps for Wiki {
 
 fn sources() -> Registry {
     let registry = Registry::default();
-    registry.add(crate::registry::Capabilities { maps: Some(Arc::new(Wiki)), ..Default::default() });
+    registry.add(model::Capabilities { maps: Some(Arc::new(Wiki)), ..Default::default() });
     registry
 }
 

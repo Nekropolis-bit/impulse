@@ -35,13 +35,13 @@ pub use overlay::{
     Body, Camera, Canvas, CanvasEvent, Cursor, Fence, Layers, OverlayDll, Projected, ProjectedBody, Projection, Rect, Scene, Sight, Solid,
     Sprite, Stand, Surface, Texture, World, WorldAim, WorldDistance, WorldMark,
 };
-pub use plugin::{Approval, Installed, Setting, SettingKind, Value};
+pub use plugin::{Approval, Installed, PluginHost, Setting, SettingKind, Value};
 pub use process::{Pick, Process, Rival, Rule, Target, file_in, normalize_folder};
 pub use run::{Attach, Event, Live, Runner, Session};
 pub use source::{
-    Account, AccountMaps, Accounts, Caches, Clear, Code, Downloads, Draft, Elsewhere, Files, Folder, Folders, Form, Games, ImportKind,
-    ImportStage, ImportStep, Imported, Imports, Maps, Part, Setup, SignIn, Snapshot, Source, Step, Store, Title, Titles, Trainers, Trust,
-    Version, channel,
+    Account, AccountMaps, Accounts, Caches, Capabilities, Clear, Code, Downloads, Draft, Elsewhere, Files, Folder, Folders, Form, Games,
+    ImportKind, ImportStage, ImportStep, Imported, Imports, Maps, Part, Setup, SignIn, Snapshot, Source, Step, Store, Title, Titles,
+    Trainers, Trust, Version, channel,
 };
 pub use store::{Origin, StoreId};
 pub use text::{Arg, Locale, Text};
