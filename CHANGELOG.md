@@ -28,6 +28,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 
 - Play a game without a trainer and still use the overlay, your maps and their pins. If the game has a trainer, choose Play without mods in ⋯.
 - If a trainer works only when Impulse starts the game, Impulse asks you to close the game first.
+- If your copy of a game lacks the file its trainer needs, Impulse names the file. On Linux it tells you how to switch to the Windows version.
 - "Update pending" is now "Trainer may be outdated", and explains itself when you point at it.
 
 ### App

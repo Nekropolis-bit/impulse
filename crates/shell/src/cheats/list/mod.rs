@@ -20,6 +20,7 @@ use gpui_kit::{
 };
 
 use i18n::Arg;
+use model::StoreId;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Press, Rows, Size, Variant, button, callout, icon, keycap, rows, text, text_field},
@@ -138,11 +139,18 @@ impl CheatList {
             return catalog_failed(failure, cx);
         }
         let tk = tokens(cx);
-        let heading = tf(cx, key::CHEATS_NO_TRAINER, &[("game", Arg::Str(&game.name))]);
-        let body = match game.others().next() {
-            Some(other) => tf(cx, key::CHEATS_OTHER_STORE, &[("store", Arg::Str(&other.store))]),
-            None => t(cx, key::CHEATS_NO_TRAINER_BODY),
+        let (heading, body) = if let Some(file) = game.unread() {
+            let steam = game.install_in_use().and_then(|install| install.origin.store_id()).and_then(StoreId::steam_app);
+            let body = if client::wine() && steam.is_some() { key::CHEATS_UNREAD_LINUX } else { key::CHEATS_UNREAD_BODY };
+            (key::CHEATS_UNREAD, tf(cx, body, &[("file", Arg::Str(file))]))
+        } else {
+            let body = match game.others().next() {
+                Some(other) => tf(cx, key::CHEATS_OTHER_STORE, &[("store", Arg::Str(&other.store))]),
+                None => t(cx, key::CHEATS_NO_TRAINER_BODY),
+            };
+            (key::CHEATS_NO_TRAINER, body)
         };
+        let heading = tf(cx, heading, &[("game", Arg::Str(&game.name))]);
         let uses = game.others().enumerate().map(|(at, other)| {
             let (id, from) = (game.id.clone(), other.record.id.clone());
             button(

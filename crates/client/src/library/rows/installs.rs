@@ -51,6 +51,8 @@ struct Kept {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     anti_cheat: Vec<String>,
     matches: Vec<KeptMatch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unread: Option<String>,
 }
 
 // The file's names, apart from the enum's: a rename in code never empties a kept list.
@@ -120,6 +122,7 @@ impl Kept {
             icon: text(&install.art.icon),
             anti_cheat: install.anti_cheat.iter().filter_map(|of| Some(TAGS.iter().find(|(tag, _)| tag == of)?.1.to_owned())).collect(),
             matches: matches.collect(),
+            unread: found.unread.clone(),
         })
     }
 
@@ -138,7 +141,7 @@ impl Kept {
             let via = m.via.as_deref().and_then(StoreId::parse);
             Some(Match { record: Ref::parse(&m.record)?, build: m.build, app: m.app.clone(), via })
         };
-        Some(Found { install, matches: self.matches.iter().filter_map(matched).collect() })
+        Some(Found { install, matches: self.matches.iter().filter_map(matched).collect(), unread: self.unread.clone() })
     }
 }
 
@@ -250,12 +253,16 @@ mod tests {
         let matches = vec![matched("wand:1", Some(1793791052), Some("NoEAC")), matched("wand:2", None, None), through];
         keep(
             &paths,
-            &[Found { install: install.clone(), matches: matches.clone() }, Found { install: install.clone(), matches: Vec::new() }],
+            &[
+                Found { install: install.clone(), matches: matches.clone(), unread: None },
+                Found { install: install.clone(), matches: Vec::new(), unread: Some("metro.exe".into()) },
+            ],
             &BTreeSet::new(),
         );
         let (again, _) = kept(&paths).unwrap();
         assert_eq!((&again[0].install, &again[0].matches), (&install, &matches));
         assert!(again[1].matches.is_empty(), "an install no record names is kept too");
+        assert_eq!(again[1].unread.as_deref(), Some("metro.exe"));
 
         fs::write(paths.installs(), r#"{"version": 2, "installs": [{"game": "wand:1"}]}"#).unwrap();
         assert!(kept(&paths).is_none());
