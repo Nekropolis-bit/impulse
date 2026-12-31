@@ -51,7 +51,7 @@ const BEAT_LIMIT: Duration = Duration::from_secs(60);
 const LOAD_PLUGIN_WITHIN: Duration = Duration::from_secs(30);
 const COMMAND_WITHIN: Duration = Duration::from_secs(5);
 // Under Wine a trainer may look at its requests only every 7-9 s and answer on the next look.
-const VERDICT_WITHIN: Duration = Duration::from_secs(30);
+const VERDICT_WITHIN: Duration = Duration::from_secs(20);
 const READY_WITHIN: Duration = Duration::from_secs(90);
 const STOP_WITHIN: Duration = Duration::from_secs(30);
 const TEARDOWN_WITHIN: Duration = Duration::from_secs(5);
