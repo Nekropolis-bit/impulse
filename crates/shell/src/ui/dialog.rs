@@ -3,8 +3,9 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, Entity, IntoElement, Render, SharedString, Stateful, Window,
-    component::{h_flex, input::InputState, v_flex},
+    AnyElement, App, Axis, Context, Div, ElementId, Entity, IntoElement, Render, ScrollHandle, SharedString, Stateful, StyleRefinement,
+    Window,
+    component::{h_flex, input::InputState, scroll::ScrollableElement, v_flex},
     div,
     prelude::*,
     px,
@@ -12,7 +13,10 @@ use gpui_kit::{
 use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Dialog, DialogCard, DialogHandle, Dialogs, Press, Size, Variant, button, dialog, dialog_card, eyebrow, styled, text},
+    widgets::{
+        Dialog, DialogCard, DialogHandle, Dialogs, Press, Size, Variant, button, dialog, dialog_card, eyebrow, pages, pop_inner_radius,
+        styled, text,
+    },
 };
 
 use super::{
@@ -111,6 +115,36 @@ pub fn titled<V: Render>(title: Key, width: Option<f32>, view: Entity<V>, cx: &A
 /// `titled`, for a body of lists or tabs: a `headed` box `width` wide.
 pub fn listed<V: Render>(title: Key, width: f32, view: Entity<V>, cx: &App) -> Dialog {
     dialog(t(cx, title), move |handle, _, cx| headed(t(cx, title), width, Some(handle), view.clone(), cx))
+}
+
+/// `listed`, for a [`rail`] beside a page: as large as a dialog gets, a smaller window shrinks it.
+pub fn paged<V: Render>(title: Key, view: Entity<V>, cx: &App) -> Dialog {
+    dialog(t(cx, title), move |handle, _, cx| {
+        // Cached: the host builds the card anew in every frame.
+        let body = view.clone().cached(StyleRefinement::default().flex_1().min_h_0());
+        headed(t(cx, title), 1032., Some(handle), body, cx).h(px(718.)).max_h_full()
+    })
+}
+
+/// A `paged` dialog's list of pages, `width` wide.
+pub fn rail(width: f32, cx: &App) -> Div {
+    let tk = tokens(cx);
+    v_flex()
+        .flex_none()
+        .w(px(width))
+        .gap(tk.u(3.))
+        .px(tk.u(3.))
+        .py(tk.u(4.))
+        .rounded_bl(pop_inner_radius(cx))
+        .bg(tk.color.sunken)
+        .border_r_1()
+        .border_color(tk.color.stroke_1)
+}
+
+/// A `paged` dialog's body: its `rail`, and the page shown, the `at`th, scrolled by `scroll`.
+pub fn beside(rail: Div, id: &'static str, at: usize, page: impl IntoElement, scroll: &ScrollHandle) -> Div {
+    let page = div().relative().flex_1().min_w_0().child(pages(id, at, Axis::Vertical, page)).vertical_scrollbar(scroll);
+    div().flex().size_full().child(rail).child(page)
 }
 
 /// Asks before something that cannot be undone to `name`: `words` over CANCEL and `yes`, which closes it and runs `on_yes`.

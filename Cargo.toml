@@ -44,6 +44,7 @@ tweak-ui = { path = "../tweak-ui/ui" }
 updater = { path = "crates/updater" }
 video = { path = "crates/video" }
 wand = { path = "crates/wand" }
+wiki = { path = "crates/wiki" }
 
 aes = "0.8"
 anyhow = "1"

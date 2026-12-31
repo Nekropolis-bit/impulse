@@ -1595,7 +1595,6 @@ update-open = Open
 help = Help
 help-filter = search help
 help-tour = Tour
-help-start = Start
 help-no-match = Nothing matches: ask on Discord
 tour-next = Next
 tour-done = Done
@@ -1623,15 +1622,6 @@ tour-map-more = This menu holds pins at your position, packs and the map's keys.
 tour-map-pin-here = While the game runs, drop a pin where you stand, with a screenshot if you like. Both have hotkeys that work in the game too.
 tour-map-packs = Is the map out of date, or missing the small things? A pack from another player adds their pins, hides the ones gone from the game and moves the ones that drifted. Import one here, or export yours to share it. You can turn a pack off at any time, and your own pins stay as they are.
 tour-map-again = You can take this tour again from here at any time.
-answer-missing-game-title = My game is not in the list
-answer-missing-game-body = Impulse lists the games your launchers know. For a game installed elsewhere, click + Add and pick its executable.
-answer-missing-game-keywords = not found missing list add exe executable detect installed
-answer-hotkeys-title = Hotkeys do nothing
-answer-hotkeys-body = Hotkeys work while a trainer runs. In Settings, Hotkeys: check they are on; In game listens only while the game is in front.
-answer-hotkeys-keywords = hotkeys keys keyboard not working
-answer-overlay-title = The overlay does not show
-answer-overlay-body = Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
-answer-overlay-keywords = overlay hud not visible fullscreen exclusive borderless
 
 ## Wand
 

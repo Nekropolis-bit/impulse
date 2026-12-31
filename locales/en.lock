@@ -1456,7 +1456,6 @@ update-open 3d8ceadb964b9fbe
 help fa659e014744d326
 help-filter 61f8048147c5df5f
 help-tour cee0b410e9f8953c
-help-start 498c482154eba642
 help-no-match d40377c9f72c34f1
 tour-next fb20cfc4f4b6ff39
 tour-done 197cafbeedb0455f
@@ -1484,15 +1483,6 @@ tour-map-more 1fc68eb960be7e98
 tour-map-pin-here eb876d55c3906a15
 tour-map-packs d636fd0f312f9263
 tour-map-again c3f7cab83e51aaaa
-answer-missing-game-title a1fd3dee57cd0a7e
-answer-missing-game-body b8c2674f0e4dd786
-answer-missing-game-keywords 4b815f850d08f904
-answer-hotkeys-title 0868ccb953cb2880
-answer-hotkeys-body 0f8ce19133ec04a8
-answer-hotkeys-keywords c217d8113c7835eb
-answer-overlay-title bb1c415804d63f1a
-answer-overlay-body 626634534617dbb9
-answer-overlay-keywords 33b735f33d3a05d6
 wand-store-maps c78b57496f8e4951
 wand-store-maps-hint f65054b0716a53c2
 wand-store-catalog 36afa406e0bbace1

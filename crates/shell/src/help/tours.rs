@@ -1,9 +1,13 @@
-//! The tours and the answers, as data: steps over the views' anchors and the texts the search reads.
+//! The tours, as data: steps over the views' anchors and the texts the search reads.
 
+use gpui_kit::App;
 use i18n::Key;
 use tweak_ui::tour::{Fact, Look, Route, Side, Step, Tour};
 
-use crate::ui::{anchor, key};
+use crate::ui::{
+    anchor, key,
+    text::{english, t},
+};
 
 /// The page with nothing over it: where HELP's tours start.
 pub const MAIN: Route = Route("main");
@@ -97,19 +101,17 @@ pub static TOURS: [Guided; 2] = [
     },
 ];
 
-pub struct Answer {
-    pub title: Key,
-    pub body: Key,
-    pub keywords: Key,
+/// The tours HELP lists that say every word of `query`.
+pub fn listed(query: &str, cx: &App) -> impl Iterator<Item = &'static Guided> {
+    TOURS.iter().filter(move |guided| {
+        guided.keywords.is_some_and(|keywords| {
+            let said = format!("{} {} {}", t(cx, guided.title), t(cx, keywords), english(cx, guided.title)).to_lowercase();
+            query.split_whitespace().all(|word| said.contains(word))
+        })
+    })
 }
 
-pub static ANSWERS: [Answer; 3] = [
-    Answer { title: key::ANSWER_MISSING_GAME, body: key::ANSWER_MISSING_GAME_BODY, keywords: key::ANSWER_MISSING_GAME_KEYWORDS },
-    Answer { title: key::ANSWER_HOTKEYS, body: key::ANSWER_HOTKEYS_BODY, keywords: key::ANSWER_HOTKEYS_KEYWORDS },
-    Answer { title: key::ANSWER_OVERLAY, body: key::ANSWER_OVERLAY_BODY, keywords: key::ANSWER_OVERLAY_KEYWORDS },
-];
-
-fn guided(tour: &str) -> Option<&'static Guided> {
+pub fn guided(tour: &str) -> Option<&'static Guided> {
     TOURS.iter().find(|guided| guided.tour.id == tour)
 }
 
