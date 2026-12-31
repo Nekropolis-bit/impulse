@@ -24,7 +24,7 @@ Check the [trainer version](Games-and-trainers.md#pick-a-wand-trainer). Restart 
 <details>
 <summary>The game crashes, loses sound or stops responding</summary>
 
-Try [starting without mods](Games-and-trainers.md#start-the-game-first). If the trainer supports attaching later, wait for the main menu before you click **Attach**. Test with the [overlay off](Overlay.md#turn-off-the-overlay) and no other mods.
+Try [starting without mods](Games-and-trainers.md#start-the-game-first) with the [overlay off](Overlay.md#turn-off-the-overlay) and no other mods. If the trainer supports attaching later, wait for the main menu before you click **Attach**.
 
 </details>
 
@@ -32,7 +32,7 @@ Try [starting without mods](Games-and-trainers.md#start-the-game-first). If the 
 <summary>Hotkeys do nothing</summary>
 <!-- open: settings-hotkeys -->
 
-Check that the trainer is running. Open **Settings > Hotkeys** and make sure hotkeys are on. If **Works in** is set to **In game**, the game must be in front. [Change a hotkey](Hotkeys-and-collections.md) if two mods share a key.
+For a mod, check that the trainer is running. Open **Settings > Hotkeys** and make sure hotkeys are on. If **Works in** is set to **In game**, the game must be in front. [Change a hotkey](Hotkeys-and-collections.md) if two mods share a key.
 
 </details>
 
@@ -40,7 +40,9 @@ Check that the trainer is running. Open **Settings > Hotkeys** and make sure hot
 <summary>The overlay doesn't show</summary>
 <!-- open: settings-overlay -->
 
-Check that it isn't **Off** in **Settings > Overlay**. It may not show in exclusive fullscreen: switch the game to borderless windowed mode or [try the other overlay mode](Overlay.md#which-mode-should-i-use).
+Check **Settings > Overlay > Mode** and the game's **⋯ > Overlay mode**. If neither is **Off**, try borderless windowed mode or [change the overlay mode](Overlay.md#which-mode-should-i-use).
+
+[The overlay opens but the map pins don't show](Pins-in-the-game.md#when-something-is-off)
 
 </details>
 

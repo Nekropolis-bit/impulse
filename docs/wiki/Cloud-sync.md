@@ -5,7 +5,7 @@ On both PCs, open **Settings > Sync > Connect Google Drive** and sign in with th
 
 ![Connect Google Drive in Sync settings](images/sync.webp)
 
-Every sync includes found places, your pins, groups and icons. Turn on **Pictures and clips** or **Hotkeys** if you want those too.
+Every sync includes the maps you made, found places, your pins, groups and icons. Turn on **Pictures and clips** or **Hotkeys** if you want those too.
 
 Enable **Sync automatically**, or click **Sync now** on the first PC and then on the second. Open the same map to see your pins. Each PC keeps its own zoom and view.
 

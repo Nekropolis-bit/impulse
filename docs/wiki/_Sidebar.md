@@ -13,6 +13,7 @@
 - [Hotkeys and collections](Hotkeys-and-collections.md)
 - [Overlay](Overlay.md)
 - [Maps](Maps.md)
+- [Pins in the game](Pins-in-the-game.md)
 - [Map progress](Map-progress.md)
 - [Remote panel](Remote-panel.md)
 

@@ -18,6 +18,8 @@ Impulse remembers your version until a newer trainer comes out. A **Retired trai
 
 ## Start the game first
 
-Right-click the game in the sidebar and choose **Start without mods**. Once you reach the main menu, click **Attach** in Impulse if the trainer supports it.
+Right-click the game in the sidebar and choose **Play without mods**. If the game has no trainer, click **Play** on its page. You can still use the [overlay](Overlay.md) and [set up map pins](Pins-in-the-game.md#which-way-fits-my-game).
 
-![Start without mods in the sidebar menu](images/start-alone.webp)
+![Play without mods in the sidebar menu](images/start-alone.webp)
+
+Once you reach the main menu, click **Attach** in Impulse if the trainer supports it.

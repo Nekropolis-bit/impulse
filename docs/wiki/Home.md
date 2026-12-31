@@ -7,13 +7,14 @@ Impulse is a trainer launcher for single-player games. Run Wand (WeMod) trainers
 - [Run your first trainer on Windows](First-launch.md) or [set up Steam on Linux](Linux.md)
 - [Find a game or pick a different trainer version](Games-and-trainers.md)
 - [Import a .CT file](Cheat-Engine-tables.md)
-- [Find a setting with Ctrl+K or start a tour with F1](Search-and-help.md)
+- [Find a setting with Ctrl+K or open this wiki with F1](Search-and-help.md)
 
 ## While you play
 
 - [Toggle a group of mods or change a hotkey](Hotkeys-and-collections.md)
 - [Open the minimap or turn off the overlay](Overlay.md)
 - [Track collectibles, fix a pin or download map photos](Maps.md)
+- [See your first pin in the game](Pins-in-the-game.md#see-your-first-pin)
 - [Import, back up or reset map progress](Map-progress.md)
 - [Use a phone or second PC for mods and maps](Remote-panel.md)
 

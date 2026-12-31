@@ -1,4 +1,4 @@
-**[Главная](Home.md)** · **[Вопросы и ответы](FAQ.md)**
+**[Главная](Home.md)** · **[Частые вопросы](FAQ.md)**
 
 **[Решение проблем](Troubleshooting.md)**
 
@@ -9,10 +9,11 @@
 - [Игры и трейнеры](Games-and-trainers.md)
 - [Таблицы Cheat Engine](Cheat-Engine-tables.md)
 
-**В игре**
+**Во время игры**
 - [Хоткеи и коллекции](Hotkeys-and-collections.md)
 - [Оверлей](Overlay.md)
 - [Карты](Maps.md)
+- [Точки в игре](Pins-in-the-game.md)
 - [Прогресс на карте](Map-progress.md)
 - [Пульт управления](Remote-panel.md)
 
@@ -20,8 +21,8 @@
 - [Оформление](Appearance.md)
 - [Локализация](Localization.md)
 - [Плагины](Plugins.md)
-- [Синхронизация](Cloud-sync.md)
+- [Облачная синхронизация](Cloud-sync.md)
 
 **Ещё**
-- [Приватность](Privacy.md)
+- [Конфиденциальность](Privacy.md)
 - [Сборка из исходников](Build-from-source.md)

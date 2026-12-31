@@ -1,4 +1,4 @@
-With a trainer running and the game in focus, press **Ctrl+Shift+O**. Drag the panels where you want them. Press the same keys to return to the game.
+Start the game from Impulse, with or without mods. With the game in front, press **Ctrl+Shift+O**. Drag the panels where you want them. Press the same keys to return to the game.
 
 ## Turn off the overlay
 <!-- open: settings-overlay -->
@@ -26,7 +26,9 @@ If neither works, try the [remote panel](Remote-panel.md).
 | Ctrl+Shift+M | Show or hide the minimap |
 | Ctrl+Shift+P | Drop a pin at your position |
 | Ctrl+Shift+S | Drop a pin with a screenshot |
-| Ctrl+Shift+F | Mark a nearby place as found |
+| Ctrl+Shift+F | Mark the place shown in **Nearby** as found |
 | Ctrl+Shift+R | Track the next unfound place |
 
-These need a [map](Maps.md) and a trainer that reports your position. Change the keys in **Settings > Hotkeys**.
+Use a [map that shows your position](Pins-in-the-game.md#which-way-fits-my-game). Change the keys in **Settings > Hotkeys**.
+
+[Use a pin without opening the map](Pins-in-the-game.md#use-a-pin-without-opening-the-map)

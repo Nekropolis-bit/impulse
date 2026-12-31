@@ -58,6 +58,7 @@ If you only use Cheat Engine tables, you need nothing from Wand. You do need Che
 - **Cheat Engine:** local tables work with Cheat Engine installed. A table's own scripts may need the internet.
 - **Wand:** run the trainer once online. Opening the mod list alone doesn't download the trainer. A new version may need another download.
 - **Maps:** visit the areas and zoom levels you'll need. [Download pin photos and videos](Maps.md#download-pin-media) separately.
+- **Help:** press **F1** to read the wiki offline. Pictures need a connection.
 
 Test without a connection before you travel. The game or launcher may still need the internet.
 
@@ -82,14 +83,14 @@ Trainers change a running game's memory, which can trigger a warning. Don't assu
 <details>
 <summary>Which games does Impulse support?</summary>
 
-Look for a [Wand trainer](Games-and-trainers.md#pick-a-wand-trainer) or a Cheat Engine table that matches your game, store and version. We don't make trainers or take requests for new ones.
+Look for a [Wand trainer](Games-and-trainers.md#pick-a-wand-trainer) or a Cheat Engine table that matches your game, store and version. We don't make trainers or take requests for new ones. You can [use the overlay and maps without a trainer](Games-and-trainers.md#start-the-game-first).
 
 </details>
 
 <details>
 <summary>Can I use it in multiplayer?</summary>
 
-Use trainers in single-player only. Online games and anti-cheat systems can block them or ban your account.
+Use Impulse in single-player only. Even without mods, an anti-cheat system can block the overlay or ban your account.
 
 </details>
 
@@ -119,7 +120,7 @@ Try the same trainer in Wand or the same table in Cheat Engine without Impulse. 
 <details>
 <summary>Does my game have an interactive map?</summary>
 
-Look for a map preview on the game's page. Maps come from providers, including Wand and [plugins](Plugins.md). A trainer doesn't guarantee a map, live position or teleport.
+Look for a map preview on the game's page. Maps come from providers, including Wand and [plugins](Plugins.md). A trainer doesn't guarantee a map, live position or teleport. If there's no map, you can [make your own](Pins-in-the-game.md#which-way-fits-my-game).
 
 </details>
 
@@ -140,7 +141,7 @@ The provider maintains the original. You can [move your own copy of a pin](Maps.
 <details>
 <summary>Can I use maps on Android or iPhone?</summary>
 
-Yes. Open the [remote panel](Remote-panel.md) in a mobile browser or the Android app and tap **Map**. The game and trainer still run on your PC.
+Yes. Open the [remote panel](Remote-panel.md) in a mobile browser or the Android app and tap **Map**. The game and any trainer you use still run on your PC.
 
 </details>
 
@@ -158,7 +159,7 @@ Plugins add sources of content. [Impulse Maps Extended](Plugins.md) adds maps fr
 <summary>How do I find a setting or replay the tutorial?</summary>
 <!-- tour: onboarding -->
 
-Press **Ctrl+K** in the main window to find games, settings and actions. Press **F1** for answers and the guided tour. [See an example](Search-and-help.md)
+Press **Ctrl+K** in the main window to find games, settings, actions and wiki questions. Press **F1** to search the full text or replay the guided tour. [See an example](Search-and-help.md)
 
 </details>
 
@@ -169,6 +170,8 @@ Press **Ctrl+K** in the main window to find games, settings and actions. Press *
 In `%LOCALAPPDATA%\Impulse` on Windows and `~/.local/share/impulse/Local/Impulse` on Linux. To open the folder, go to **Settings > Resources > Data folder** and click **Open**.
 
 It holds your settings, hotkeys, tables, map progress and logs. Deleting `Impulse.exe` doesn't delete them. To back up, close Impulse and copy the folder. On another PC you'll need to sign in again.
+
+To remove the local data too, use **Settings > Resources > Uninstall Impulse** on Windows.
 
 </details>
 

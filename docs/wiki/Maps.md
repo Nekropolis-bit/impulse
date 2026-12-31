@@ -9,12 +9,12 @@ Click the map preview on the game's page. In Death Stranding 2, for example, ope
 
 ## Find yourself on the map
 
-With a supported trainer running, click the map canvas and press **F** to follow your position. Open a pin and choose **Track** to follow a target.
+While you play, click the map and press **F** to follow your position. Open a pin and choose **Track** to follow a target. [See pins in the game](Pins-in-the-game.md)
 
 <details>
 <summary>My marker is missing or hard to see</summary>
 
-Open **Layers > Player**. Try **Large**, **Arrow** and a contrasting color. If **Follow player** is missing, the map or trainer may not support live position.
+If **Follow player** is missing, [check how to set up your map](Pins-in-the-game.md#which-way-fits-my-game). If the marker is hard to see, open **Layers > Player** and try **Large**, **Arrow** and a contrasting color.
 
 ![Player color, size and shape in the Layers menu](images/map-player.webp)
 
