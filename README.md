@@ -52,22 +52,22 @@ If a map can't follow you, [show it two places](https://github.com/tweak-for-me/
 
 | | App | Wiki |
 |---|---:|---:|
-| 简体中文 | 100% | 100% |
-| 繁體中文 | 100% | 100% |
-| 日本語 | 100% | 100% |
-| 한국어 | 100% | 100% |
-| Français | 100% | 100% |
-| Deutsch | 100% | 100% |
-| Español | 100% | 100% |
-| Italiano | 100% | 100% |
-| Português (Brasil) | 100% | 100% |
-| Polski | 100% | 100% |
-| Türkçe | 100% | 100% |
-| Русский | 100% | 100% |
-| Українська | 100% | 100% |
-| ไทย | 100% | 100% |
-| हिन्दी | 100% | 100% |
-| Bahasa Indonesia | 100% | 100% |
+| 简体中文 | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-zh-CN) |
+| 繁體中文 | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-zh-TW) |
+| 日本語 | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-ja) |
+| 한국어 | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-ko) |
+| Français | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-fr) |
+| Deutsch | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-de) |
+| Español | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-es) |
+| Italiano | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-it) |
+| Português (Brasil) | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-pt-BR) |
+| Polski | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-pl) |
+| Türkçe | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-tr) |
+| Русский | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-ru) |
+| Українська | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-uk) |
+| ไทย | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-th) |
+| हिन्दी | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-hi) |
+| Bahasa Indonesia | 100% | [100%](https://github.com/tweak-for-me/impulse/wiki/Home-id) |
 
 <!-- /languages -->
 

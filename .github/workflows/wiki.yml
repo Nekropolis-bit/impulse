@@ -6,6 +6,8 @@ on:
     branches: [ master ]
     paths:
       - 'docs/wiki/**'
+      - 'crates/wiki/**'
+      - 'locales/languages.json'
       - '.github/workflows/wiki.yml'
   workflow_dispatch:
 
@@ -23,19 +25,23 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: master
+          path: impulse
+      # Cargo reads the whole workspace, which reaches both siblings.
+      - uses: ./impulse/.github/actions/tweak-ui
+        with:
+          token: ${{ secrets.TWEAK_UI_TOKEN || github.token }}
+      - uses: ./impulse/.github/actions/impulse-overlay
       - uses: actions/checkout@v5
         with:
           repository: ${{ github.repository }}.wiki
           path: wiki
       - name: Publish the pages
         run: |
-          rsync -a --checksum --delete --include='/*.md' --include='/images/***' --exclude='*' docs/wiki/ wiki/
-          cd wiki
-          # A page's relative links do not open from the wiki's front page.
-          sed -E -i \
-            -e "s#\]\(([A-Za-z0-9-]+)\.md#](https://github.com/$GITHUB_REPOSITORY/wiki/\1#g" \
-            -e "s#(\]\(|src=\")images/#\1https://raw.githubusercontent.com/wiki/$GITHUB_REPOSITORY/images/#g" \
-            *.md
+          git -C wiki rm -rq --ignore-unmatch .
+          cd impulse
+          cargo run --quiet -p wiki --example publish -- ../wiki
+          cp -r docs/wiki/images ../wiki
+          cd ../wiki
           git add -A
           git diff --cached --quiet && exit 0
           git config user.name 'github-actions[bot]'

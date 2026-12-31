@@ -9813,6 +9813,9 @@ dependencies = [
 [[package]]
 name = "wiki"
 version = "0.16.0"
+dependencies = [
+ "i18n",
+]
 
 [[package]]
 name = "winapi"
