@@ -161,9 +161,8 @@ impl GameProfile {
         self.at_own_risk |= other.at_own_risk;
         self.sessions += other.sessions;
         self.played += other.played;
-        self.played_at = self.played_at.max(other.played_at);
-        if self.last == 0 {
-            self.last = other.last;
+        if other.played_at > self.played_at || (other.played_at == self.played_at && self.last == 0) {
+            (self.played_at, self.last) = (other.played_at, other.last);
         }
         if self.overlay().is_none() {
             self.set_overlay(other.overlay());
