@@ -46,7 +46,7 @@ jobs:
         run: ./scripts/panel.ps1
 
       - name: Test
-        run: cargo test --quiet -p checks -p updater
+        run: cargo test --quiet -p checks -p updater -p wiki
 
       - name: Build
         env:

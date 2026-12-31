@@ -15,14 +15,12 @@
 </p>
 
 <p align="center">
-  <img src=".github/media/cover.webp" alt="Impulse showing Death Stranding 2 in the default theme and Crimson Desert in Glass RED, with the remote panel on a phone and two overlay notifications">
-</p>
-
-<p align="center">
   <strong><a href="https://github.com/tweak-for-me/impulse/releases/latest/download/Impulse.zip">Download for Windows</a></strong> (10/11, x64) ·
   <a href="https://github.com/tweak-for-me/impulse/wiki/Linux">Linux&nbsp;(Proton, experimental)</a> ·
-  <a href="https://github.com/tweak-for-me/impulse/releases?q=android-v&amp;expanded=true">Android remote</a>
+  <a href="https://github.com/tweak-for-me/impulse/releases?q=%22Impulse+for+Android%22&amp;expanded=true">Android remote</a>
 </p>
+
+https://github.com/user-attachments/assets/b92fbf0f-b4a9-4b24-9046-7f349f91a6a2
 
 ## Highlights
 
@@ -31,10 +29,49 @@
 - Group mods into [collections](https://github.com/tweak-for-me/impulse/wiki/Hotkeys-and-collections) and restore saved mods the next time you play.
 - Set a value with a hotkey or keep a mod on only while you hold a key.
 - Adjust mods and keep the minimap in view with the [overlay](https://github.com/tweak-for-me/impulse/wiki/Overlay).
-- Track collectibles, follow your position and teleport on [supported maps](https://github.com/tweak-for-me/impulse/wiki/Maps).
 - Control mods and browse the map from your [phone](https://github.com/tweak-for-me/impulse/wiki/Remote-panel) without leaving the game.
 - Pick a [theme](https://github.com/tweak-for-me/impulse/wiki/Appearance) or make your own with custom colors, fonts and backgrounds.
 - A fast, minimal native app that uses about 50-60 MB of RAM at idle on Windows.
+
+## Maps and pins
+
+Open an [interactive map](https://github.com/tweak-for-me/impulse/wiki/Maps) on your PC or phone, or keep it in the overlay while you play. Supported maps follow you, and places can mark themselves as found when you reach them. If the trainer allows it, you can teleport to a pin.
+
+The same pins can [stand in the game](https://github.com/tweak-for-me/impulse/wiki/Pins-in-the-game). Look at a spot, press a key to leave a pin there and watch the distance count down as you walk back to it.
+
+https://github.com/user-attachments/assets/b27e035f-7232-4382-b835-3200429cad7e
+
+If a map can't follow you, [show it two places](https://github.com/tweak-for-me/impulse/wiki/Pins-in-the-game#which-way-fits-my-game) you've stood at. If a game has no map at all, start with an empty one and add your own pins. Neither needs a trainer.
+
+## Languages
+
+<details>
+<summary>Translation progress</summary>
+
+<!-- languages -->
+
+| | App | Wiki |
+|---|---:|---:|
+| 简体中文 | 100% | 100% |
+| 繁體中文 | 100% | 100% |
+| 日本語 | 100% | 100% |
+| 한국어 | 100% | 100% |
+| Français | 100% | 100% |
+| Deutsch | 100% | 100% |
+| Español | 100% | 100% |
+| Italiano | 100% | 100% |
+| Português (Brasil) | 100% | 100% |
+| Polski | 100% | 100% |
+| Türkçe | 100% | 100% |
+| Русский | 100% | 100% |
+| Українська | 100% | 100% |
+| ไทย | 100% | 100% |
+| हिन्दी | 100% | 100% |
+| Bahasa Indonesia | 100% | 100% |
+
+<!-- /languages -->
+
+</details>
 
 ## Links
 
