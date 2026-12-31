@@ -46,14 +46,14 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - The overlay stays open when you click in it over a windowed game.
 - Hotkeys from a controller button or a macro no longer get lost.
 - Games no longer freeze at times when a trainer or the overlay starts.
-- Impulse starts in time zones Wine does not know, such as Vancouver's in 2026.
+- Impulse starts in time zones Wine does not know, such as Vancouver's in 2026. (#143)
 - If Proton fails, the launcher shows its exit code and keeps a log.
 - On KDE with X11, a second minimap no longer covers the corner of a fullscreen game.
 
 ### Fixes
 
 - Mods are no longer shown as refused when a trainer answers slowly, as under Proton. (#149)
-- If an antivirus, AdGuard or a VPN blocks a trainer's connection, the message says so and links to the fix.
+- If an antivirus, AdGuard or a VPN blocks a trainer's connection, the message says so and links to the fix. (#73)
 - On a laptop where the game and Impulse use different GPUs, the overlay opens over the game again. (#138)
 - A game listed under another game's name gets its own when you add its .exe again. (#151)
 - Light mode works with the default theme.
